@@ -240,6 +240,10 @@ export async function fetchLivePmAmmMarkets(
     }>) {
       try {
         const acc = item.account;
+        const collateralMintPk = acc.collateralMint as PublicKey | undefined;
+        if (collateralMintPk && collateralMintPk.toBase58 && collateralMintPk.toBase58() !== usdcMint.toBase58()) {
+          continue;
+        }
         const idStr = String(acc.marketId ?? acc.id ?? item.publicKey.toBase58().slice(0, 6));
         const name = decodeMarketName(acc.name, idStr);
         const endTs = Number(
@@ -457,13 +461,19 @@ export function formatSolanaError(err: unknown, usdcLabel: string): string {
     msg.includes("may not be used to pay transaction fees") ||
     msg.includes("Attempt to debit an account but found no record of a prior credit")
   ) {
-    return "Wallet has 0 SOL for gas fees. Click 'Claim 1,000 mUSDC + 0.2 SOL' or 'Airdrop 1 Devnet SOL' first, wait 3 seconds, then retry.";
+    return "Wallet has 0 SOL for gas fees. Fund Devnet SOL via the Wallet modal or faucet.solana.com, then retry.";
   }
-  if (msg.includes("6007") || msg.includes("SlippageExceeded")) {
+  if (msg.includes("6002") || msg.includes("0x1772") || msg.includes("MarketExpired")) {
+    return "This prediction pool has already expired. Pick another active pool from the selector.";
+  }
+  if (msg.includes("6007") || msg.includes("0x1777") || msg.includes("SlippageExceeded")) {
     return "Pool price moved during submission (SlippageExceeded). Retry to fetch fresh rescaled reserves.";
   }
-  if (msg.includes("insufficient funds") || msg.includes("0x1")) {
-    return `Insufficient ${usdcLabel} or SOL balance for this transaction.`;
+  if (
+    msg.toLowerCase().includes("insufficient funds") ||
+    /custom program error:\s*0x1(?![0-9a-fA-F])/i.test(msg)
+  ) {
+    return `Insufficient ${usdcLabel} or SOL balance for this transaction. (${msg.slice(0, 140)})`;
   }
   return msg;
 }

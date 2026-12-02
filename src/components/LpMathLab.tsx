@@ -39,7 +39,10 @@ export function LpMathLab() {
   const [simDeposit, setSimDeposit] = useState(1000);
 
   // Live On-Chain LP controls
-  const activeMarkets = useMemo(() => markets.filter((m) => !m.resolved), [markets]);
+  const activeMarkets = useMemo(() => {
+    const nowSecs = Math.floor(Date.now() / 1000);
+    return markets.filter((m) => !m.resolved && m.endTs > nowSecs + 30 && m.lEff > 0);
+  }, [markets]);
   const [selectedPda, setSelectedPda] = useState("");
   const [lpAmount, setLpAmount] = useState(50);
   const [busy, setBusy] = useState(false);

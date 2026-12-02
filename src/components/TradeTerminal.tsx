@@ -114,10 +114,10 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
     return { asks, bids, spreadBps: ((step * 2) / livePrice) * 10000 };
   }, [livePrice]);
 
-  const activeMarkets = useMemo(
-    () => markets.filter((m) => !m.resolved && m.lEff > 0),
-    [markets]
-  );
+  const activeMarkets = useMemo(() => {
+    const nowSecs = Math.floor(Date.now() / 1000);
+    return markets.filter((m) => !m.resolved && m.endTs > nowSecs + 30 && m.lEff > 0);
+  }, [markets]);
 
   const selectedMarket: LivePmAmmMarket | undefined = useMemo(() => {
     if (selectedMarketPda) {
