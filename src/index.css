@@ -1,0 +1,255 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #000000;
+    color: #ffffff;
+    font-family: "Manrope", system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #000000;
+    color: #ffffff;
+    overflow-x: hidden;
+  }
+
+  /* Custom subtle dark scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #000000;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #272727;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #313131;
+  }
+}
+
+/* ============================================================================
+   Named Text Styles (strict Tailwind type scale, no italics, max semibold/bold)
+   ============================================================================ */
+@layer components {
+  .heading-1 {
+    @apply text-4xl sm:text-5xl md:text-6xl font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+  .heading-2 {
+    @apply text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+  .heading-3 {
+    @apply text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+  .heading-4 {
+    @apply text-2xl md:text-3xl font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+  .heading-5 {
+    @apply text-xl md:text-2xl font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+  .heading-6 {
+    @apply text-xl font-semibold tracking-tight;
+    text-wrap: balance;
+  }
+
+  .title-1 {
+    @apply text-xl font-medium;
+  }
+  .title-2 {
+    @apply text-lg font-medium;
+  }
+  .title-3 {
+    @apply text-base font-medium;
+  }
+  .title-4 {
+    @apply text-sm font-medium;
+  }
+  .title-5 {
+    @apply text-xs font-medium;
+  }
+
+  .body-1 {
+    @apply text-base font-semibold;
+    text-wrap: pretty;
+  }
+  .body-2 {
+    @apply text-base font-medium;
+    text-wrap: pretty;
+  }
+  .body-3 {
+    @apply text-base font-normal;
+    text-wrap: pretty;
+  }
+  .body-4 {
+    @apply text-sm font-semibold;
+    text-wrap: pretty;
+  }
+  .body-5 {
+    @apply text-sm font-medium;
+    text-wrap: pretty;
+  }
+  .body-6 {
+    @apply text-sm font-normal;
+    text-wrap: pretty;
+  }
+
+  .button-lg {
+    @apply text-lg font-semibold;
+  }
+  .button-md {
+    @apply text-base font-semibold;
+  }
+  .button-sm {
+    @apply text-sm font-semibold;
+  }
+  .button-xsm {
+    @apply text-xs font-semibold;
+  }
+
+  .caption-1 {
+    @apply text-sm font-medium;
+  }
+  .caption-2 {
+    @apply text-sm font-normal;
+  }
+  .caption-3 {
+    @apply text-xs font-semibold;
+  }
+  .caption-4 {
+    @apply text-xs font-medium;
+  }
+  .caption-5 {
+    @apply text-xs font-normal;
+  }
+
+  /* Hero text gradient (Dark theme: #FFFFFF -> #9B9B9B) */
+  .hero-text-gradient {
+    background: linear-gradient(90deg, #ffffff 0%, #9b9b9b 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Weighted Parallax curve transitions */
+  .ease-parallax-layout {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 500ms;
+  }
+
+  .ease-parallax-hover {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-duration: 300ms;
+  }
+
+  /* Focus ring accessibility */
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice focus-visible:ring-offset-2 focus-visible:ring-offset-black;
+  }
+}
+
+/* ============================================================================
+   MotionSites Impressive Hero: Chamfered Laser Pulses & Reticle Choreography
+   ============================================================================ */
+@keyframes laserTravel {
+  0% {
+    stroke-dashoffset: 380;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0;
+  }
+}
+
+@keyframes subtlePulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes fadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-laser-1 {
+  stroke-dasharray: 64 380;
+  animation: laserTravel 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-laser-2 {
+  stroke-dasharray: 64 380;
+  animation: laserTravel 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite 1.2s;
+}
+
+.animate-laser-3 {
+  stroke-dasharray: 64 380;
+  animation: laserTravel 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite 2.4s;
+}
+
+.animate-laser-4 {
+  stroke-dasharray: 64 380;
+  animation: laserTravel 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite 3.6s;
+}
+
+.animate-fade-rise {
+  animation: fadeRise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Scroll reveal helper */
+.reveal-hidden {
+  opacity: 0;
+  transform: translateY(32px);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-laser-1,
+  .animate-laser-2,
+  .animate-laser-3,
+  .animate-laser-4,
+  .animate-fade-rise {
+    animation: none !important;
+  }
+  .reveal-hidden {
+    opacity: 0;
+    transform: none;
+  }
+  .reveal-visible {
+    opacity: 1;
+    transform: none;
+    transition: opacity 300ms ease;
+  }
+}
