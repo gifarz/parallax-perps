@@ -1,6 +1,7 @@
 interface Env {
   HELIUS_API_KEY?: string;
   ORBITFLARE_API_KEY?: string;
+  ORBITFLARE_RPC_URL?: string;
 }
 
 const PUBLIC_RPC: Record<string, string> = {
@@ -15,10 +16,14 @@ function resolveUpstream(cluster: string, provider: string, env: Env): string {
       ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}`
       : `https://devnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}`;
   }
-  if (provider === "orbitflare" && env.ORBITFLARE_API_KEY) {
-    return isMainnet
-      ? `https://mainnet.orbitflare.com/?api-key=${env.ORBITFLARE_API_KEY}`
-      : `https://devnet.orbitflare.com/?api-key=${env.ORBITFLARE_API_KEY}`;
+  if (provider === "orbitflare") {
+    if (env.ORBITFLARE_RPC_URL) {
+      return env.ORBITFLARE_RPC_URL;
+    }
+    if (env.ORBITFLARE_API_KEY) {
+      // OrbitFlare regional HTTP RPC uses ?api_key= (underscore) per docs.orbitflare.com/rpc/http
+      return `https://sg.rpc.orbitflare.com?api_key=${env.ORBITFLARE_API_KEY}`;
+    }
   }
   return isMainnet ? PUBLIC_RPC["mainnet-beta"] : PUBLIC_RPC.devnet;
 }
@@ -49,7 +54,7 @@ export const onRequest = async (context: {
       JSON.stringify({
         ok: true,
         heliusConfigured: Boolean(env.HELIUS_API_KEY),
-        orbitflareConfigured: Boolean(env.ORBITFLARE_API_KEY),
+        orbitflareConfigured: Boolean(env.ORBITFLARE_API_KEY || env.ORBITFLARE_RPC_URL),
       }),
       {
         status: 200,
