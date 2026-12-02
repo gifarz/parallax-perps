@@ -14,6 +14,8 @@
 | Field | Value |
 | :--- | :--- |
 | **Project Name** | **PARALLAX** (`PERPS // pm-AMM`) |
+| **Live Demo** | **[https://parallax-perps.pages.dev](https://parallax-perps.pages.dev)** |
+| **GitHub Repo** | **[https://github.com/gifarz/parallax-perps](https://github.com/gifarz/parallax-perps)** |
 | **Hackathon** | [Solana Perps & Prediction Markets Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets) |
 | **Target Tracks** | **Solana Foundation Main Track ($50,000)** + **Spark `$PREDICT` pm-AMM Bounty ($1,000 + up to $25K Backable)** |
 | **Core On-Chain Program** | `$PREDICT` pm-AMM — `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (identical binary on Devnet & Mainnet-Beta) |

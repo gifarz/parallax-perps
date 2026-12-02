@@ -269,16 +269,21 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setFaucetLoading(true);
     setFaucetMessage(null);
     const res = await requestDevnetFaucet(publicKey.toBase58());
-    // Also ensure wallet has SOL for gas fees if balance is still 0
+    // Wait briefly then check if SOL actually landed; if still 0, try direct Devnet SOL airdrop
+    await new Promise((r) => setTimeout(r, 1500));
     const currentBal = await fetchWalletBalances(connection, publicKey, cluster);
-    if (currentBal.sol < 0.02) {
-      await requestDevnetSolAirdrop(connection, publicKey);
+    let finalMsg = res.message;
+    if (currentBal.sol < 0.01) {
+      const solRes = await requestDevnetSolAirdrop(connection, publicKey);
+      finalMsg = solRes.ok
+        ? `${res.message} ${solRes.message}`
+        : `${res.message} Note: ${solRes.message}`;
     }
-    setFaucetMessage(res.message);
+    setFaucetMessage(finalMsg);
     setFaucetLoading(false);
-    setTimeout(() => refreshBalances(), 1800);
-    setTimeout(() => refreshBalances(), 4500);
-    return res;
+    await refreshBalances();
+    setTimeout(() => refreshBalances(), 3000);
+    return { ok: res.ok, message: finalMsg };
   }, [publicKey, cluster, connection, refreshBalances]);
 
   const airdropSol = useCallback(async () => {

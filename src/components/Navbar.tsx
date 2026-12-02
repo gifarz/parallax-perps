@@ -9,6 +9,9 @@ import {
   SignOut,
   Broadcast,
   Sparkle,
+  Copy,
+  Check,
+  ArrowSquareOut,
 } from "@phosphor-icons/react";
 import { useWallet } from "../context/WalletContext";
 import { RPC_PROVIDER_META, RpcProviderId, SolanaCluster } from "../lib/solana";
@@ -35,6 +38,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
     cluster,
     usdcLabel,
     walletKind,
+    publicKey,
     shortAddress,
     solBalance,
     usdcBalance,
@@ -60,6 +64,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
   const [draftCluster, setDraftCluster] = useState<SolanaCluster>(cluster);
   const [draftRpc, setDraftRpc] = useState<RpcProviderId>(rpcProvider);
   const [draftApiKey, setDraftApiKey] = useState(rpcApiKey);
+  const [copiedAddr, setCopiedAddr] = useState(false);
 
   const handleNav = (view: AppView) => {
     onNavigate(view);
@@ -287,7 +292,24 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
                           ? "Solflare Connected"
                           : "Phantom Connected"}
                     </span>
-                    <span className="caption-4 font-mono text-white/60">{shortAddress}</span>
+                    <span className="caption-4 font-mono text-white/60 flex items-center gap-1.5">
+                      <span>{shortAddress}</span>
+                      {publicKey && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(publicKey.toBase58()).catch(() => {});
+                            setCopiedAddr(true);
+                            setTimeout(() => setCopiedAddr(false), 1800);
+                          }}
+                          title="Copy full wallet address"
+                          aria-label="Copy full wallet address"
+                          className="p-1 rounded bg-[#272727] hover:bg-[#313131] text-ice focus-ring"
+                        >
+                          {copiedAddr ? <Check size={12} className="text-long" /> : <Copy size={12} />}
+                        </button>
+                      )}
+                    </span>
                   </div>
                   <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/[0.06]">
                     <div>
@@ -315,15 +337,26 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
                       </span>
                     </button>
                     {solBalance < 0.05 && (
-                      <button
-                        type="button"
-                        onClick={airdropSol}
-                        disabled={faucetLoading}
-                        className="w-full px-3 py-2 rounded-lg bg-[#272727] border border-ice/30 hover:border-ice text-ice button-sm flex items-center justify-center gap-2 ease-parallax-hover disabled:opacity-50 focus-ring"
-                      >
-                        <Lightning size={16} weight="fill" />
-                        <span>Airdrop 1 Devnet SOL (Gas Fees)</span>
-                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={airdropSol}
+                          disabled={faucetLoading}
+                          className="px-3 py-2 rounded-lg bg-[#272727] border border-ice/30 hover:border-ice text-ice button-xsm flex items-center justify-center gap-1.5 ease-parallax-hover disabled:opacity-50 focus-ring"
+                        >
+                          <Lightning size={14} weight="fill" />
+                          <span>Airdrop 0.5 SOL</span>
+                        </button>
+                        <a
+                          href="https://faucet.solana.com/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-2 rounded-lg bg-[#272727] border border-white/[0.1] hover:border-white/30 text-white/85 button-xsm flex items-center justify-center gap-1.5 ease-parallax-hover focus-ring"
+                        >
+                          <span>faucet.solana.com</span>
+                          <ArrowSquareOut size={13} />
+                        </a>
+                      </div>
                     )}
                   </div>
                 )}

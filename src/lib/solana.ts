@@ -432,19 +432,22 @@ export async function requestDevnetSolAirdrop(
   connection: Connection,
   pubkey: PublicKey
 ): Promise<{ ok: boolean; message: string }> {
-  try {
-    const sig = await connection.requestAirdrop(pubkey, 1 * LAMPORTS_PER_SOL);
-    await connection.confirmTransaction(sig, "confirmed");
-    return { ok: true, message: "1.0 Devnet SOL airdropped for transaction fees." };
-  } catch (err) {
-    return {
-      ok: false,
-      message:
-        err instanceof Error && err.message.includes("429")
-          ? "Solana Devnet SOL faucet rate-limited. Use the $PREDICT faucet button or fund via faucet.solana.com."
-          : "Devnet SOL airdrop unavailable right now. Use the $PREDICT faucet or faucet.solana.com.",
-    };
+  // Try 0.5 SOL first (less likely to hit Devnet per-request cap), then fallback to 0.2 SOL
+  const amounts = [0.5, 0.2];
+  for (const sol of amounts) {
+    try {
+      const sig = await connection.requestAirdrop(pubkey, Math.round(sol * LAMPORTS_PER_SOL));
+      await connection.confirmTransaction(sig, "confirmed");
+      return { ok: true, message: `${sol} Devnet SOL airdropped for gas fees.` };
+    } catch {
+      // try next amount
+    }
   }
+  return {
+    ok: false,
+    message:
+      "Public Solana Devnet SOL faucet is currently rate-limited. Copy your burner address below and claim free Devnet SOL at faucet.solana.com (or connect Solflare with Devnet SOL).",
+  };
 }
 
 export function formatSolanaError(err: unknown, usdcLabel: string): string {
