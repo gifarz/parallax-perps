@@ -144,7 +144,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
               title="Switch Solana Cluster (Devnet / Mainnet) and RPC (Helius / OrbitFlare)"
             >
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-2 h-2 rounded-full beacon-dot ${
                   cluster === "mainnet-beta" ? "bg-ice" : "bg-long"
                 }`}
               />
@@ -256,12 +256,12 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
       {/* Wallet Modal */}
       {walletModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Wallet connection"
         >
-          <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-6">
+          <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-6 animate-modal-panel">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="heading-6 text-white">
@@ -447,12 +447,12 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
       {/* Cluster + Sponsor RPC Configuration Modal */}
       {rpcModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Solana network and RPC configuration"
         >
-          <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-5">
+          <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-5 animate-modal-panel">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="heading-6 text-white">Solana Network & RPC</h2>

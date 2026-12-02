@@ -38,12 +38,14 @@ function AppShell() {
     <div className="min-h-screen bg-void text-white">
       <Navbar activeView={activeView} onNavigate={setActiveView} />
       <main id="main-content">
-        {activeView === "overview" && <LandingPage onNavigate={setActiveView} />}
-        {activeView === "terminal" && <TradeTerminal initialMarketPda={deepLinkMarketPda} />}
-        {activeView === "markets" && <MarketsView onHedgeMarket={handleHedgeMarket} />}
-        {activeView === "lab" && <LpMathLab />}
-        {activeView === "create" && <CreateMarketView />}
-        {activeView === "portfolio" && <PortfolioView />}
+        <div key={activeView} className="animate-view-enter">
+          {activeView === "overview" && <LandingPage onNavigate={setActiveView} />}
+          {activeView === "terminal" && <TradeTerminal initialMarketPda={deepLinkMarketPda} />}
+          {activeView === "markets" && <MarketsView onHedgeMarket={handleHedgeMarket} />}
+          {activeView === "lab" && <LpMathLab />}
+          {activeView === "create" && <CreateMarketView />}
+          {activeView === "portfolio" && <PortfolioView />}
+        </div>
       </main>
     </div>
   );

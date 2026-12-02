@@ -247,9 +247,9 @@ export function LpMathLab() {
                 />
 
                 {/* Curves */}
-                <path d={cpmmPath} fill="none" stroke="#F03B2A" strokeWidth="2" />
-                <path d={lmsrPath} fill="none" stroke="#FCD34D" strokeWidth="2" />
-                <path d={pmPath} fill="none" stroke="#AFDDFF" strokeWidth="2.75" />
+                <path d={cpmmPath} fill="none" stroke="#F03B2A" strokeWidth="2" className="animate-svg-draw" />
+                <path d={lmsrPath} fill="none" stroke="#FCD34D" strokeWidth="2" className="animate-svg-draw" />
+                <path d={pmPath} fill="none" stroke="#AFDDFF" strokeWidth="2.75" className="animate-svg-draw" />
 
                 {/* Active Dots */}
                 <circle cx={toX(simProb)} cy={toY(currentLvr.cpmm)} r="4" fill="#F03B2A" />
@@ -432,7 +432,9 @@ export function LpMathLab() {
                 type="button"
                 disabled={busy}
                 onClick={handleDepositLp}
-                className="w-full py-3 rounded-xl bg-white text-black hover:bg-ice button-md ease-parallax-hover active:scale-[0.98] disabled:opacity-50 focus-ring"
+                className={`w-full py-3 rounded-xl bg-white text-black hover:bg-ice button-md ease-parallax-hover active:scale-[0.98] disabled:opacity-75 focus-ring ${
+                  busy ? "animate-tx-shimmer" : ""
+                }`}
               >
                 {busy ? "Confirming on Solana Devnet..." : "Deposit LP on Solana Devnet"}
               </button>

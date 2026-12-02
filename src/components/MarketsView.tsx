@@ -197,10 +197,11 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filtered.slice(0, 24).map((m) => (
+          {filtered.slice(0, 24).map((m, idx) => (
             <article
               key={m.pda}
-              className="p-5 rounded-2xl bg-[#181818] border border-white/[0.08] hover:border-ice/40 ease-parallax-hover flex flex-col justify-between gap-4"
+              style={{ animationDelay: `${Math.min(idx * 30, 360)}ms` }}
+              className="p-5 rounded-2xl bg-[#181818] border border-white/[0.08] hover:border-ice/40 card-lift animate-fade-rise flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -286,12 +287,12 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
       {/* Quick Swap Modal */}
       {selectedMarket && quote && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="Swap outcome tokens"
         >
-          <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-5">
+          <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-5 animate-modal-panel">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="caption-5 font-mono text-ice">
@@ -369,7 +370,9 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
               type="button"
               disabled={swapping}
               onClick={handleSwap}
-              className="w-full py-3 rounded-xl bg-white text-black hover:bg-ice button-md ease-parallax-hover active:scale-[0.98] disabled:opacity-50 focus-ring"
+              className={`w-full py-3 rounded-xl bg-white text-black hover:bg-ice button-md ease-parallax-hover active:scale-[0.98] disabled:opacity-75 focus-ring ${
+                swapping ? "animate-tx-shimmer" : ""
+              }`}
             >
               {swapping ? "Confirming swap on Solana Devnet..." : "Execute on-chain swap"}
             </button>

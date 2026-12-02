@@ -17,6 +17,7 @@ import { TaglineReveal } from "./TaglineReveal";
 import { useWallet } from "../context/WalletContext";
 import { PM_AMM_PROGRAM_ID } from "../lib/solana";
 import { BrandLogo } from "./BrandLogo";
+import { HeroStarfield } from "./HeroStarfield";
 
 interface LandingPageProps {
   onNavigate: (view: AppView) => void;
@@ -64,14 +65,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           1. HERO SECTION (MotionSites Impressive Hero + Aurex Finance HUD)
          ===================================================================== */}
       <section className="relative min-h-screen flex flex-col justify-center items-center pt-28 pb-16 px-4 sm:px-8 overflow-hidden">
+        <HeroStarfield />
+
         {/* Aurex Finance Blueprint Reticle Grid (1px rgba(255,255,255,0.04)) */}
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute top-0 bottom-0 left-[12.6%] w-px bg-white/[0.04]" />
-          <div className="absolute top-0 bottom-0 left-[37.5%] w-px bg-white/[0.04]" />
-          <div className="absolute top-0 bottom-0 left-[62.5%] w-px bg-white/[0.04]" />
-          <div className="absolute top-0 bottom-0 left-[87.4%] w-px bg-white/[0.04]" />
-          <div className="absolute left-0 right-0 top-[32%] h-px bg-white/[0.04]" />
-          <div className="absolute left-0 right-0 top-[72%] h-px bg-white/[0.04]" />
+          <div className="absolute top-0 bottom-0 left-[12.6%] w-px bg-white/[0.04] animate-grid-y" style={{ animationDelay: "120ms" }} />
+          <div className="absolute top-0 bottom-0 left-[37.5%] w-px bg-white/[0.04] animate-grid-y" style={{ animationDelay: "200ms" }} />
+          <div className="absolute top-0 bottom-0 left-[62.5%] w-px bg-white/[0.04] animate-grid-y" style={{ animationDelay: "280ms" }} />
+          <div className="absolute top-0 bottom-0 left-[87.4%] w-px bg-white/[0.04] animate-grid-y" style={{ animationDelay: "360ms" }} />
+          <div className="absolute left-0 right-0 top-[32%] h-px bg-white/[0.04] animate-grid-x" style={{ animationDelay: "240ms" }} />
+          <div className="absolute left-0 right-0 top-[72%] h-px bg-white/[0.04] animate-grid-x" style={{ animationDelay: "380ms" }} />
 
           {/* Intersection + Crosshairs */}
           {[
@@ -84,8 +87,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           ].map((pos, i) => (
             <span
               key={i}
-              style={{ left: pos.left, top: pos.top }}
-              className="hidden md:block absolute -translate-x-1/2 -translate-y-1/2 font-mono text-[11px] text-white/35 select-none"
+              style={{ left: pos.left, top: pos.top, animationDelay: `${420 + i * 70}ms` }}
+              className="hidden md:block absolute font-mono text-[11px] text-white/35 select-none animate-crosshair"
             >
               +
             </span>
@@ -157,29 +160,41 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           </svg>
         </div>
 
-        {/* Center Hero Copy (B5: max-w-[680px], meaningful line breaks, single primary CTA) */}
-        <div className="relative z-10 max-w-[680px] mx-auto text-center space-y-6 animate-fade-rise">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181818] border border-white/[0.12]">
-            <span className="w-2 h-2 rounded-full bg-long" />
+        {/* Center Hero Copy (Staggered Choreography) */}
+        <div className="relative z-10 max-w-[680px] mx-auto text-center space-y-6">
+          <div
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181818] border border-white/[0.12] animate-fade-rise"
+            style={{ animationDelay: "40ms" }}
+          >
+            <span className="w-2 h-2 rounded-full bg-long beacon-dot" />
             <span className="caption-4 font-mono text-white/80 tracking-wide">
               LIVE ON SOLANA DEVNET · $PREDICT pm-AMM
             </span>
           </div>
 
-          <h1 className="heading-1 hero-text-gradient leading-[1.04]">
+          <h1
+            className="heading-1 hero-text-gradient leading-[1.04] animate-fade-rise"
+            style={{ animationDelay: "130ms" }}
+          >
             Hedge leveraged perps
             <br />
             against binary outcomes.
           </h1>
 
-          <p className="body-3 text-white/65 max-w-[580px] mx-auto">
+          <p
+            className="body-3 text-white/65 max-w-[580px] mx-auto animate-fade-rise"
+            style={{ animationDelay: "220ms" }}
+          >
             Pair leveraged Solana perpetuals with dynamic pm-AMM prediction pools in one execution
             layer. Defend liquidation margin across macro catalysts without bleeding LP capital at
             extreme odds.
           </p>
 
           {/* Single Primary Action Above the Fold (A4) */}
-          <div className="pt-2 flex flex-col items-center gap-4">
+          <div
+            className="pt-2 flex flex-col items-center gap-4 animate-fade-rise"
+            style={{ animationDelay: "310ms" }}
+          >
             <button
               type="button"
               onClick={() => onNavigate("terminal")}
@@ -214,8 +229,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         </div>
 
         {/* Zapline-Inspired Embedded Live Terminal Preview Card */}
-        <div className="relative z-10 w-full max-w-[1380px] mx-auto mt-14">
-          <div className="rounded-2xl bg-[#181818] border border-white/[0.12] p-4 sm:p-6">
+        <div
+          className="relative z-10 w-full max-w-[1380px] mx-auto mt-14 animate-fade-rise"
+          style={{ animationDelay: "420ms" }}
+        >
+          <div className="relative overflow-hidden rounded-2xl bg-[#181818] border border-white/[0.12] p-4 sm:p-6">
+            {/* Traveling ice-cyan top-edge beam sweep */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 left-0 h-[1.5px] w-1/4 bg-ice/80 animate-beam-sweep"
+            />
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
               <div className="flex items-center gap-3">
                 <span className="px-2.5 py-1 rounded-md bg-[#272727] font-mono caption-4 text-ice">
@@ -361,7 +384,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
             return (
               <div
                 key={item.title}
-                className="p-6 rounded-2xl bg-[#181818] border border-white/[0.08] hover:border-white/20 ease-parallax-hover space-y-4"
+                className="p-6 rounded-2xl bg-[#181818] border border-white/[0.08] hover:border-ice/40 card-lift space-y-4"
               >
                 <div className="w-10 h-10 rounded-lg bg-[#272727] border border-white/[0.08] flex items-center justify-center text-ice">
                   <Icon size={22} weight="duotone" />
@@ -519,11 +542,17 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                     }`}
                   />
                 </button>
-                {isOpen && (
-                  <div className="px-5 pb-5 pt-1 body-6 text-white/65 border-t border-white/[0.06]">
-                    {item.a}
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-parallax ${
+                    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="px-5 pb-5 pt-3 body-6 text-white/65 border-t border-white/[0.06]">
+                      {item.a}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}

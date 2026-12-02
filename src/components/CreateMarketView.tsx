@@ -438,7 +438,9 @@ export function CreateMarketView() {
           <button
             type="submit"
             disabled={creating || !isValid}
-            className="w-full py-3.5 rounded-xl bg-white text-black hover:bg-ice button-md flex items-center justify-center gap-2 ease-parallax-hover active:scale-[0.98] disabled:opacity-50 focus-ring"
+            className={`w-full py-3.5 rounded-xl bg-white text-black hover:bg-ice button-md flex items-center justify-center gap-2 ease-parallax-hover active:scale-[0.98] disabled:opacity-75 focus-ring ${
+              creating ? "animate-tx-shimmer" : ""
+            }`}
           >
             <PlusCircle size={20} weight="bold" />
             <span>

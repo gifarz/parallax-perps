@@ -454,7 +454,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                   strokeWidth="1.75"
                   strokeDasharray="5 4"
                 />
-                <path d={hedgedPath} fill="none" stroke="#AFDDFF" strokeWidth="2.5" />
+                <path d={hedgedPath} fill="none" stroke="#AFDDFF" strokeWidth="2.5" className="animate-svg-draw" />
 
                 <text x="44" y="234" fill="rgba(255,255,255,0.45)" fontSize="10" fontFamily="Geist Mono">
                   -22%
@@ -531,7 +531,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                     className="relative flex justify-between px-2 py-1 rounded bg-[#1F1F1F] overflow-hidden"
                   >
                     <div
-                      className="absolute inset-y-0 left-0 bg-long/15"
+                      className="absolute inset-y-0 left-0 bg-long/15 transition-all duration-500 ease-parallax"
                       style={{ width: `${b.depthPct}%` }}
                     />
                     <span className="relative text-long">
@@ -553,7 +553,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                     className="relative flex justify-between px-2 py-1 rounded bg-[#1F1F1F] overflow-hidden"
                   >
                     <div
-                      className="absolute inset-y-0 right-0 bg-short/15"
+                      className="absolute inset-y-0 right-0 bg-short/15 transition-all duration-500 ease-parallax"
                       style={{ width: `${a.depthPct}%` }}
                     />
                     <span className="relative text-short">
@@ -570,7 +570,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
           <div className="p-5 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-long" />
+                <span className="w-2 h-2 rounded-full bg-long beacon-dot" />
                 <p className="caption-5 font-mono text-ice uppercase">
                   Live $PREDICT On-Chain Tape (GV1F...N16y)
                 </p>
@@ -900,7 +900,9 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                 type="button"
                 disabled={executing}
                 onClick={handleExecuteHedgedTrade}
-                className="w-full py-3 px-4 rounded-xl bg-white text-black hover:bg-ice button-md flex items-center justify-center gap-2 ease-parallax-hover active:scale-[0.98] disabled:opacity-50 focus-ring"
+                className={`w-full py-3 px-4 rounded-xl bg-white text-black hover:bg-ice button-md flex items-center justify-center gap-2 ease-parallax-hover active:scale-[0.98] disabled:opacity-75 focus-ring ${
+                  executing ? "animate-tx-shimmer" : ""
+                }`}
               >
                 <Lightning size={18} weight="fill" />
                 <span>
