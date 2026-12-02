@@ -21,8 +21,10 @@ function resolveUpstream(cluster: string, provider: string, env: Env): string {
       return env.ORBITFLARE_RPC_URL;
     }
     if (env.ORBITFLARE_API_KEY) {
-      // OrbitFlare regional HTTP RPC uses ?api_key= (underscore) per docs.orbitflare.com/rpc/http
-      return `https://sg.rpc.orbitflare.com?api_key=${env.ORBITFLARE_API_KEY}`;
+      // OrbitFlare HTTP RPC uses ?api_key= (license key): devnet.rpc.orbitflare.com & sg.rpc.orbitflare.com
+      return isMainnet
+        ? `https://sg.rpc.orbitflare.com?api_key=${env.ORBITFLARE_API_KEY}`
+        : `https://devnet.rpc.orbitflare.com?api_key=${env.ORBITFLARE_API_KEY}`;
     }
   }
   return isMainnet ? PUBLIC_RPC["mainnet-beta"] : PUBLIC_RPC.devnet;
