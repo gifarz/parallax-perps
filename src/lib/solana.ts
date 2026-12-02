@@ -2,7 +2,7 @@ import { Connection, LAMPORTS_PER_SOL, PublicKey, Transaction, VersionedTransact
 import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { pmAmmPrice, pmAmmPoolValue, pmAmmReserves, calibrateLZero, SwapDirection } from "./pmAmmMath";
+import { pmAmmPrice, pmAmmPoolValue, pmAmmReserves, calibrateLZero, quotePmAmmSwap, SwapDirection } from "./pmAmmMath";
 
 // Official $PREDICT pm-AMM Program (Identical binary on Devnet & Mainnet-beta!)
 export const PM_AMM_PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
@@ -250,9 +250,10 @@ export async function fetchLivePmAmmMarkets(
             acc.lastAccrualTs ??
             nowSecs
         );
-        const lZero = q64ToNumber(acc.lZero);
-        const rawX = q64ToNumber(acc.reserveYes);
-        const rawY = q64ToNumber(acc.reserveNo);
+        // On-chain I80F48 values are stored in micro-USDC (6 decimals); divide by 1e6 for human USDC
+        const lZero = q64ToNumber(acc.lZero) / 1_000_000;
+        const rawX = q64ToNumber(acc.reserveYes) / 1_000_000;
+        const rawY = q64ToNumber(acc.reserveNo) / 1_000_000;
 
         const remainingNow = Math.max(endTs - nowSecs, 1);
         const remainingLast = Math.max(endTs - lastAccrualTs, 1);
@@ -296,7 +297,7 @@ export async function fetchLivePmAmmMarkets(
           lastAccrualTs,
           resolved: resolvedFlag,
           outcome,
-          totalLpShares: q64ToNumber(acc.totalLpShares),
+          totalLpShares: q64ToNumber(acc.totalLpShares) / 1_000_000,
           isOnChain: true,
           category: inferCategory(name),
         });
@@ -507,11 +508,42 @@ export async function executeOnChainSwap(params: {
   slippageBps?: number;
 }): Promise<string> {
   const client = createPmAmmClient(params.connection, params.wallet, params.cluster);
+  const marketPubkey = new PublicKey(params.marketPda);
   const amountMicro = Math.max(1, Math.floor(params.amountInHuman * 1_000_000));
-  const slip = (params.slippageBps ?? 350) / 10_000;
-  const minOutMicro = Math.max(0, Math.floor(params.expectedOutHuman * (1 - slip) * 1_000_000));
+
+  // Fetch fresh on-chain market reserves right before signing so dynamic L_eff(t) never causes SlippageExceeded (6007)
+  let freshExpectedOut = params.expectedOutHuman;
+  try {
+    const acc = (await client.fetchMarket(marketPubkey)) as unknown as Record<string, unknown>;
+    const nowSecs = Math.floor(Date.now() / 1000);
+    const endTs = Number((acc.endTs as { toNumber?: () => number })?.toNumber?.() ?? acc.endTs ?? nowSecs + 60);
+    const lastAccrualTs = Number(
+      (acc.lastAccrualTs as { toNumber?: () => number })?.toNumber?.() ?? acc.lastAccrualTs ?? nowSecs
+    );
+    const lZero = q64ToNumber(acc.lZero) / 1_000_000;
+    const rawX = q64ToNumber(acc.reserveYes) / 1_000_000;
+    const rawY = q64ToNumber(acc.reserveNo) / 1_000_000;
+    const lEff = lZero * Math.sqrt(Math.max(endTs - nowSecs, 1));
+    const lLast = lZero * Math.sqrt(Math.max(endTs - lastAccrualTs, 1));
+    const scale = lLast > 0 ? lEff / lLast : 1;
+    const freshQuote = quotePmAmmSwap(
+      Math.max(rawX * scale, 0),
+      Math.max(rawY * scale, 0),
+      lEff,
+      params.direction,
+      params.amountInHuman
+    );
+    if (freshQuote.amountOut > 0) {
+      freshExpectedOut = freshQuote.amountOut;
+    }
+  } catch {
+    // Fall back to caller's expectedOutHuman if fetch fails
+  }
+
+  const slip = (params.slippageBps ?? 500) / 10_000;
+  const minOutMicro = Math.max(0, Math.floor(freshExpectedOut * (1 - slip) * 1_000_000));
   const sig = await client.send.swap(
-    new PublicKey(params.marketPda),
+    marketPubkey,
     params.direction as never,
     amountMicro,
     minOutMicro
