@@ -46,7 +46,6 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
     faucetLoading,
     faucetMessage,
     rpcProvider,
-    rpcApiKey,
     rpcLatencyMs,
     outcomePositions,
     connectBurner,
@@ -63,7 +62,6 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
   const [rpcModalOpen, setRpcModalOpen] = useState(false);
   const [draftCluster, setDraftCluster] = useState<SolanaCluster>(cluster);
   const [draftRpc, setDraftRpc] = useState<RpcProviderId>(rpcProvider);
-  const [draftApiKey, setDraftApiKey] = useState(rpcApiKey);
   const [copiedAddr, setCopiedAddr] = useState(false);
 
   const handleNav = (view: AppView) => {
@@ -73,7 +71,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
   };
 
   const handleSaveNetwork = () => {
-    setNetworkConfig(draftCluster, draftRpc, draftApiKey);
+    setNetworkConfig(draftCluster, draftRpc);
     setRpcModalOpen(false);
   };
 
@@ -137,7 +135,6 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
               onClick={() => {
                 setDraftCluster(cluster);
                 setDraftRpc(rpcProvider);
-                setDraftApiKey(rpcApiKey);
                 setRpcModalOpen(true);
               }}
               className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg bg-[#1F1F1F] border border-white/[0.08] hover:border-ice/40 ease-parallax-hover focus-ring whitespace-nowrap"
@@ -236,7 +233,6 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
               setMobileOpen(false);
               setDraftCluster(cluster);
               setDraftRpc(rpcProvider);
-              setDraftApiKey(rpcApiKey);
               setRpcModalOpen(true);
             }}
             className="w-full px-4 py-3 rounded-xl bg-[#181818] border border-white/[0.08] flex items-center justify-between text-white/80 caption-1"
@@ -497,7 +493,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
             </div>
 
             <div className="space-y-2.5">
-              {(["public", "helius", "orbitflare"] as RpcProviderId[]).map((id) => {
+              {(["helius", "orbitflare", "public"] as RpcProviderId[]).map((id) => {
                 const cfg = RPC_PROVIDER_META[id];
                 const selected = draftRpc === id;
                 return (
@@ -523,22 +519,6 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
                 );
               })}
             </div>
-
-            {draftRpc !== "public" && (
-              <div className="space-y-2">
-                <label htmlFor="rpc-api-key" className="caption-4 text-white/75 block">
-                  {RPC_PROVIDER_META[draftRpc].label} API Key
-                </label>
-                <input
-                  id="rpc-api-key"
-                  type="password"
-                  value={draftApiKey}
-                  onChange={(e) => setDraftApiKey(e.target.value)}
-                  placeholder="Paste API key or leave blank for cluster public RPC"
-                  className="w-full px-3 py-2 rounded-lg bg-[#1F1F1F] border border-white/[0.12] text-white body-6 font-mono placeholder:text-white/35 focus-ring"
-                />
-              </div>
-            )}
 
             <button
               type="button"

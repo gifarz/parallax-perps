@@ -29,7 +29,6 @@ interface WalletContextValue {
   faucetLoading: boolean;
   faucetMessage: string | null;
   rpcProvider: RpcProviderId;
-  rpcApiKey: string;
   rpcLatencyMs: number | null;
   connection: Connection;
   markets: LivePmAmmMarket[];
@@ -46,7 +45,7 @@ interface WalletContextValue {
   refreshBalances: () => Promise<void>;
   refreshMarkets: () => Promise<void>;
   refreshOutcomePositions: () => Promise<void>;
-  setNetworkConfig: (cluster: SolanaCluster, provider: RpcProviderId, apiKey?: string) => void;
+  setNetworkConfig: (cluster: SolanaCluster, provider: RpcProviderId) => void;
 }
 
 const BURNER_STORAGE_KEY = "parallax_devnet_burner_v1";
@@ -94,8 +93,7 @@ function createBurnerSigner(kp: Keypair): WalletSigner {
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [cluster, setCluster] = useState<SolanaCluster>("devnet");
-  const [rpcProvider, setRpcProvider] = useState<RpcProviderId>("public");
-  const [rpcApiKey, setRpcApiKey] = useState("");
+  const [rpcProvider, setRpcProvider] = useState<RpcProviderId>("helius");
   const [rpcLatencyMs, setRpcLatencyMs] = useState<number | null>(null);
 
   const [walletKind, setWalletKind] = useState<WalletKind>(null);
@@ -116,9 +114,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const usdcLabel = cluster === "mainnet-beta" ? "USDC" : "mUSDC";
 
   const connection = useMemo(() => {
-    const endpoint = getRpcEndpoint(cluster, rpcProvider, rpcApiKey);
+    const endpoint = getRpcEndpoint(cluster, rpcProvider);
     return new Connection(endpoint, "confirmed");
-  }, [cluster, rpcProvider, rpcApiKey]);
+  }, [cluster, rpcProvider]);
 
   const publicKey = signer?.publicKey ?? null;
   const shortAddress = useMemo(() => {
@@ -303,10 +301,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, [publicKey, cluster, connection, refreshBalances]);
 
   const setNetworkConfig = useCallback(
-    (nextCluster: SolanaCluster, provider: RpcProviderId, apiKey = "") => {
+    (nextCluster: SolanaCluster, provider: RpcProviderId) => {
       setCluster(nextCluster);
       setRpcProvider(provider);
-      setRpcApiKey(apiKey);
     },
     []
   );
@@ -326,7 +323,6 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         faucetLoading,
         faucetMessage,
         rpcProvider,
-        rpcApiKey,
         rpcLatencyMs,
         connection,
         markets,

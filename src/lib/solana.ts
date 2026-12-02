@@ -22,23 +22,23 @@ export interface RpcConfig {
 }
 
 export const RPC_PROVIDER_META: Record<RpcProviderId, RpcConfig> = {
-  public: {
-    id: "public",
-    label: "Solana Public RPC",
-    badge: "DEFAULT",
-    description: "Standard Solana cluster endpoint",
-  },
   helius: {
     id: "helius",
     label: "Helius Staked RPC",
-    badge: "SPONSOR · 50 RPS",
-    description: "Helius Developer Plan with staked connections and 10M credits",
+    badge: "SPONSOR · MANAGED",
+    description: "Pre-configured Helius Developer Plan with staked connections (zero setup)",
   },
   orbitflare: {
     id: "orbitflare",
     label: "OrbitFlare Node",
-    badge: "SPONSOR · ULTRA LOW LATENCY",
-    description: "OrbitFlare dedicated low-latency Solana RPC and WebSocket stream",
+    badge: "SPONSOR · MANAGED",
+    description: "Pre-configured OrbitFlare low-latency Solana RPC edge proxy (zero setup)",
+  },
+  public: {
+    id: "public",
+    label: "Solana Public RPC",
+    badge: "FALLBACK",
+    description: "Standard public Solana cluster endpoint",
   },
 };
 
@@ -46,19 +46,20 @@ export function getUsdcMint(cluster: SolanaCluster): PublicKey {
   return cluster === "mainnet-beta" ? MAINNET_USDC_MINT : DEVNET_USDC_MINT;
 }
 
-export function getRpcEndpoint(
-  cluster: SolanaCluster,
-  provider: RpcProviderId,
-  apiKey: string
-): string {
-  const key = apiKey.trim();
+export function getRpcEndpoint(cluster: SolanaCluster, provider: RpcProviderId): string {
+  const isBrowser = typeof window !== "undefined";
+  const isLocalhost =
+    isBrowser &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+  // In production on Cloudflare Pages, route Helius & OrbitFlare through our encrypted Pages Function proxy
+  if (isBrowser && !isLocalhost && provider !== "public") {
+    return `${window.location.origin}/api/rpc?cluster=${cluster}&provider=${provider}`;
+  }
+
   if (cluster === "mainnet-beta") {
-    if (provider === "helius" && key) return `https://mainnet.helius-rpc.com/?api-key=${key}`;
-    if (provider === "orbitflare" && key) return `https://mainnet.orbitflare.com/?api-key=${key}`;
     return "https://api.mainnet-beta.solana.com";
   }
-  if (provider === "helius" && key) return `https://devnet.helius-rpc.com/?api-key=${key}`;
-  if (provider === "orbitflare" && key) return `https://devnet.orbitflare.com/?api-key=${key}`;
   return "https://api.devnet.solana.com";
 }
 
