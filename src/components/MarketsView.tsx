@@ -127,7 +127,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
   };
 
   return (
-    <div className="pt-24 pb-16 px-4 sm:px-6 max-w-[1200px] mx-auto space-y-6">
+    <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1380px] mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="caption-4 font-mono text-ice uppercase tracking-[0.16em]">
@@ -187,7 +187,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
 
       {/* Markets Grid */}
       {marketsLoading && markets.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {Array.from({ length: 6 }).map((_, idx) => (
             <div
               key={idx}
@@ -196,7 +196,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filtered.slice(0, 24).map((m) => (
             <article
               key={m.pda}

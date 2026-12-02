@@ -98,7 +98,7 @@ export function CreateMarketView() {
   };
 
   return (
-    <div className="pt-24 pb-16 px-4 sm:px-6 max-w-[920px] mx-auto space-y-6">
+    <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1380px] mx-auto space-y-6">
       <div className="space-y-1">
         <p className="caption-4 font-mono text-ice uppercase tracking-[0.16em]">
           Permissionless Pool Deployment
@@ -110,9 +110,10 @@ export function CreateMarketView() {
         </p>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <form
         onSubmit={handleSubmit}
-        className="p-6 sm:p-8 rounded-2xl bg-[#181818] border border-white/[0.12] space-y-6"
+        className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-[#181818] border border-white/[0.12] space-y-6"
       >
         {/* Question Input */}
         <div className="space-y-2">
@@ -254,6 +255,44 @@ export function CreateMarketView() {
           </div>
         )}
       </form>
+
+      {/* Right 5 Cols: Live Pool Mechanics & Solvency Summary */}
+      <aside className="lg:col-span-5 space-y-4">
+        <div className="p-6 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-4">
+          <p className="caption-4 font-mono text-ice uppercase tracking-[0.14em]">
+            Dynamic Invariant Preview
+          </p>
+          <h2 className="title-2 text-white">{name.trim() || "Your Catalyst Question"}</h2>
+          <div className="space-y-2">
+            <div className="flex justify-between caption-3 font-mono">
+              <span className="text-long">YES {initialYesPct}%</span>
+              <span className="text-short">NO {100 - initialYesPct}%</span>
+            </div>
+            <div className="h-2.5 rounded-full bg-[#272727] overflow-hidden flex">
+              <div className="bg-long h-full" style={{ width: `${initialYesPct}%` }} />
+            </div>
+          </div>
+          <div className="pt-3 border-t border-white/[0.06] space-y-2 caption-2 font-mono">
+            <div className="flex justify-between">
+              <span className="text-white/55">Invariant</span>
+              <span className="text-ice">L_eff(t) = L_0 * sqrt(T - t)</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-white/55">Solvency Guard</span>
+              <span className="text-long">100% Vault Collateralized</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-white/55">Creator Fee Share</span>
+              <span className="text-white">50% of 200 bps USDC swaps</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-white/55">Resolution Authority</span>
+              <span className="text-white">Connected Wallet (Portfolio tab)</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+      </div>
     </div>
   );
 }

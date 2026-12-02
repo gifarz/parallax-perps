@@ -214,7 +214,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
         </div>
 
         {/* Zapline-Inspired Embedded Live Terminal Preview Card */}
-        <div className="relative z-10 w-full max-w-[1040px] mx-auto mt-14">
+        <div className="relative z-10 w-full max-w-[1380px] mx-auto mt-14">
           <div className="rounded-2xl bg-[#181818] border border-white/[0.12] p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
               <div className="flex items-center gap-3">
@@ -289,7 +289,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       {/* =====================================================================
           2. PROBLEM TO SOLUTION
          ===================================================================== */}
-      <RevealSection className="py-20 px-4 sm:px-8 max-w-[1160px] mx-auto">
+      <RevealSection className="py-20 px-4 sm:px-8 max-w-[1380px] mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="p-6 sm:p-8 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-4">
             <span className="caption-4 font-mono text-short uppercase tracking-wider">
@@ -326,7 +326,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       {/* =====================================================================
           3. OUTCOME DRIVEN BENEFITS
          ===================================================================== */}
-      <RevealSection className="py-16 px-4 sm:px-8 max-w-[1160px] mx-auto space-y-10">
+      <RevealSection className="py-16 px-4 sm:px-8 max-w-[1380px] mx-auto space-y-10">
         <div className="max-w-[680px] space-y-3">
           <p className="caption-4 font-mono text-ice uppercase tracking-[0.18em]">Core Advantages</p>
           <h2 className="heading-3 text-white">
@@ -382,7 +382,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       {/* =====================================================================
           5. HOW IT WORKS (3 STEPS)
          ===================================================================== */}
-      <RevealSection className="py-20 px-4 sm:px-8 max-w-[1160px] mx-auto space-y-10">
+      <RevealSection className="py-20 px-4 sm:px-8 max-w-[1380px] mx-auto space-y-10">
         <div className="max-w-[680px] space-y-3">
           <p className="caption-4 font-mono text-ice uppercase tracking-[0.18em]">Workflow</p>
           <h2 className="heading-3 text-white">Three steps from margin setup to live on-chain hedge.</h2>
@@ -421,7 +421,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       {/* =====================================================================
           6. SPONSOR & ECOSYSTEM ARCHITECTURE STRIP
          ===================================================================== */}
-      <RevealSection className="py-16 px-4 sm:px-8 max-w-[1160px] mx-auto">
+      <RevealSection className="py-16 px-4 sm:px-8 max-w-[1380px] mx-auto">
         <div className="p-6 sm:p-8 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -533,7 +533,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       {/* =====================================================================
           8. FINAL CTA & LEGAL FOOTER
          ===================================================================== */}
-      <RevealSection className="py-20 px-4 sm:px-8 max-w-[1160px] mx-auto">
+      <RevealSection className="py-20 px-4 sm:px-8 max-w-[1380px] mx-auto">
         <div className="p-8 sm:p-12 rounded-2xl bg-[#181818] border border-white/[0.12] text-center space-y-6">
           <h2 className="heading-2 hero-text-gradient max-w-[680px] mx-auto">
             Trade with conviction.
@@ -572,7 +572,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
       </RevealSection>
 
       <footer className="border-t border-white/[0.08] py-10 px-4 sm:px-8">
-        <div className="max-w-[1160px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="max-w-[1380px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <BrandLogo size={22} showWordmark compact />
             <span className="caption-5 text-white/40">· Built for Solana Perps & Prediction Markets</span>

@@ -307,7 +307,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
   };
 
   return (
-    <div className="pt-24 pb-16 px-4 sm:px-6 max-w-[1280px] mx-auto space-y-6">
+    <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1380px] mx-auto space-y-6">
       {/* Top Perp Market Selector Strip (Live Pyth Hermes Oracle) */}
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#181818] border border-white/[0.08]">
         <div className="flex flex-wrap items-center gap-2">

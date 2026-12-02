@@ -134,7 +134,7 @@ export function PortfolioView() {
   };
 
   return (
-    <div className="pt-24 pb-16 px-4 sm:px-6 max-w-[1160px] mx-auto space-y-6">
+    <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1380px] mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="caption-4 font-mono text-ice uppercase tracking-[0.16em]">

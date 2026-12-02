@@ -90,7 +90,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
       <header className="fixed top-4 left-0 right-0 z-50 px-4 flex justify-center pointer-events-none">
         <nav
           aria-label="Primary navigation"
-          className="pointer-events-auto w-full max-w-[1220px] flex items-center justify-between gap-2 px-4 py-2 bg-[#181818]/80 backdrop-blur-xl border border-white/[0.12] rounded-2xl"
+          className="pointer-events-auto w-full max-w-[1380px] flex items-center justify-between gap-2 px-4 sm:px-5 py-2 bg-[#181818]/80 backdrop-blur-xl border border-white/[0.12] rounded-2xl"
         >
           {/* Wordmark */}
           <button
