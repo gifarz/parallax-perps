@@ -641,3 +641,50 @@ export async function executeOnChainResolveMarket(params: {
   const sig = await client.send.resolveMarket(new PublicKey(params.marketPda), params.outcome);
   return String(sig);
 }
+
+export async function executeOnChainCreateGroup(params: {
+  connection: Connection;
+  wallet: WalletSigner;
+  cluster: SolanaCluster;
+  name: string;
+  legNames: string[];
+  durationSecs: number;
+  budgetPerLegUsdc: number;
+  onProgress?: (label: string, step: number) => void;
+}): Promise<{ groupId: number; groupPda: string; legMarketIds: number[] }> {
+  const client = createPmAmmClient(params.connection, params.wallet, params.cluster);
+  const res = await client.flows.createGroup(
+    {
+      name: params.name.slice(0, 64),
+      legNames: params.legNames.map((l) => l.trim().slice(0, 32)).filter(Boolean),
+      durationSecs: Math.max(300, Math.floor(params.durationSecs)),
+      budgetPerLegUsdc: Math.max(5, params.budgetPerLegUsdc),
+    },
+    params.onProgress
+  );
+  return res;
+}
+
+export interface ProgramActivityItem {
+  signature: string;
+  slot: number;
+  blockTime: number | null;
+  ok: boolean;
+}
+
+export async function fetchRecentProgramActivity(
+  connection: Connection,
+  limit = 7
+): Promise<ProgramActivityItem[]> {
+  try {
+    const sigs = await connection.getSignaturesForAddress(PM_AMM_PROGRAM_ID, { limit }, "confirmed");
+    return sigs.map((s) => ({
+      signature: s.signature,
+      slot: s.slot,
+      blockTime: s.blockTime ?? null,
+      ok: s.err === null,
+    }));
+  } catch {
+    return [];
+  }
+}

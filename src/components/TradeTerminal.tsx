@@ -15,7 +15,14 @@ import {
 } from "@phosphor-icons/react";
 import { useWallet } from "../context/WalletContext";
 import { computeEventHedgePlan } from "../lib/pmAmmMath";
-import { executeOnChainSwap, formatSolanaError, getExplorerUrl, LivePmAmmMarket } from "../lib/solana";
+import {
+  executeOnChainSwap,
+  fetchRecentProgramActivity,
+  formatSolanaError,
+  getExplorerUrl,
+  LivePmAmmMarket,
+  ProgramActivityItem,
+} from "../lib/solana";
 import { PYTH_FEEDS, fetchPythHermesPrices, LiveOraclePrice } from "../lib/pyth";
 
 interface OpenHedgedPosition {
@@ -72,6 +79,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [txStatus, setTxStatus] = useState<{ type: "ok" | "err"; message: string; sig?: string } | null>(null);
   const [positions, setPositions] = useState<OpenHedgedPosition[]>([]);
+  const [activityTape, setActivityTape] = useState<ProgramActivityItem[]>([]);
 
   useEffect(() => {
     if (initialMarketPda) setSelectedMarketPda(initialMarketPda);
@@ -91,6 +99,21 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
       window.clearInterval(id);
     };
   }, []);
+
+  // Poll Live On-Chain $PREDICT pm-AMM Program Activity Tape (every 12s)
+  useEffect(() => {
+    let active = true;
+    const pollTape = async () => {
+      const items = await fetchRecentProgramActivity(connection, 6);
+      if (active && items.length > 0) setActivityTape(items);
+    };
+    pollTape();
+    const id = window.setInterval(pollTape, 12000);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [connection]);
 
   const asset = PYTH_FEEDS[selectedAssetIdx];
   const oracle = pythPrices[asset.symbol];
@@ -541,6 +564,67 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Live On-Chain $PREDICT pm-AMM Activity Tape */}
+          <div className="p-5 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-long" />
+                <p className="caption-5 font-mono text-ice uppercase">
+                  Live $PREDICT On-Chain Tape (GV1F...N16y)
+                </p>
+              </div>
+              <span className="caption-5 font-mono text-white/45">
+                {cluster === "mainnet-beta" ? "MAINNET" : "DEVNET"} · CONFIRMED
+              </span>
+            </div>
+
+            {activityTape.length === 0 ? (
+              <p className="caption-2 font-mono text-white/45">
+                Streaming latest confirmed pm-AMM transactions...
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono caption-4">
+                {activityTape.map((item) => {
+                  const ago = item.blockTime
+                    ? Math.max(1, Math.floor(Date.now() / 1000) - item.blockTime)
+                    : null;
+                  const timeLabel =
+                    ago === null
+                      ? `Slot ${item.slot}`
+                      : ago < 60
+                        ? `${ago}s ago`
+                        : ago < 3600
+                          ? `${Math.floor(ago / 60)}m ago`
+                          : `${Math.floor(ago / 3600)}h ago`;
+                  return (
+                    <a
+                      key={item.signature}
+                      href={getExplorerUrl("tx", item.signature, cluster)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#1F1F1F] border border-white/[0.06] hover:border-ice/40 ease-parallax-hover"
+                    >
+                      <span className="flex items-center gap-2 text-white/85">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            item.ok ? "bg-long" : "bg-short"
+                          }`}
+                        />
+                        <span>
+                          {item.signature.slice(0, 6)}...{item.signature.slice(-6)}
+                        </span>
+                      </span>
+                      <span className="text-white/45 inline-flex items-center gap-1">
+                        <span>{timeLabel}</span>
+                        <ArrowSquareOut size={12} className="text-ice" />
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Active Hedged Positions Table */}
