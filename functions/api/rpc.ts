@@ -11,20 +11,23 @@ const PUBLIC_RPC: Record<string, string> = {
 
 function resolveUpstream(cluster: string, provider: string, env: Env): string {
   const isMainnet = cluster === "mainnet-beta";
-  if (provider === "helius" && env.HELIUS_API_KEY) {
+  const heliusKey = env.HELIUS_API_KEY?.trim();
+  const orbitKey = env.ORBITFLARE_API_KEY?.trim();
+  const orbitUrl = env.ORBITFLARE_RPC_URL?.trim();
+
+  if (provider === "helius" && heliusKey) {
     return isMainnet
-      ? `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}`
-      : `https://devnet.helius-rpc.com/?api-key=${env.HELIUS_API_KEY}`;
+      ? `https://mainnet.helius-rpc.com/?api-key=${encodeURIComponent(heliusKey)}`
+      : `https://devnet.helius-rpc.com/?api-key=${encodeURIComponent(heliusKey)}`;
   }
   if (provider === "orbitflare") {
-    if (env.ORBITFLARE_RPC_URL) {
-      return env.ORBITFLARE_RPC_URL;
+    if (orbitUrl) {
+      return orbitUrl;
     }
-    if (env.ORBITFLARE_API_KEY) {
-      // OrbitFlare HTTP RPC uses ?api_key= (license key): devnet.rpc.orbitflare.com & sg.rpc.orbitflare.com
+    if (orbitKey) {
       return isMainnet
-        ? `https://sg.rpc.orbitflare.com?api_key=${env.ORBITFLARE_API_KEY}`
-        : `https://devnet.rpc.orbitflare.com?api_key=${env.ORBITFLARE_API_KEY}`;
+        ? `https://sg.rpc.orbitflare.com/?api_key=${encodeURIComponent(orbitKey)}`
+        : `https://devnet.rpc.orbitflare.com/?api_key=${encodeURIComponent(orbitKey)}`;
     }
   }
   return isMainnet ? PUBLIC_RPC["mainnet-beta"] : PUBLIC_RPC.devnet;
@@ -72,21 +75,36 @@ export const onRequest = async (context: {
   const upstream = resolveUpstream(cluster, provider, env);
   const body = await request.text();
 
-  const upstreamRes = await fetch(upstream, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body,
-  });
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (provider === "orbitflare" && env.ORBITFLARE_API_KEY?.trim()) {
+    headers["x-api-key"] = env.ORBITFLARE_API_KEY.trim();
+  }
 
-  const text = await upstreamRes.text();
+  let upstreamRes = await fetch(upstream, { method: "POST", headers, body });
+  let text = await upstreamRes.text();
+  let effectiveProvider = provider;
+
+  // Automatic failover if OrbitFlare rejects auth or rate-limits so users never see a broken app
+  if (
+    provider === "orbitflare" &&
+    (!upstreamRes.ok || text.includes('"invalid API key"') || text.includes("-32402"))
+  ) {
+    const fallbackUrl = resolveUpstream(cluster, env.HELIUS_API_KEY ? "helius" : "public", env);
+    upstreamRes = await fetch(fallbackUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+    text = await upstreamRes.text();
+    effectiveProvider = env.HELIUS_API_KEY ? "helius-failover" : "public-failover";
+  }
+
   return new Response(text, {
     status: upstreamRes.status,
     headers: {
       ...CORS_HEADERS,
       "Content-Type": upstreamRes.headers.get("Content-Type") || "application/json",
-      "X-Parallax-RPC-Provider": provider,
+      "X-Parallax-RPC-Provider": effectiveProvider,
     },
   });
 };
