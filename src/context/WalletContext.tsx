@@ -115,7 +115,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const connection = useMemo(() => {
     const endpoint = getRpcEndpoint(cluster, rpcProvider);
-    return new Connection(endpoint, "confirmed");
+    const wsEndpoint =
+      cluster === "mainnet-beta"
+        ? "wss://api.mainnet-beta.solana.com/"
+        : "wss://api.devnet.solana.com/";
+    return new Connection(endpoint, {
+      commitment: "confirmed",
+      wsEndpoint,
+    });
   }, [cluster, rpcProvider]);
 
   const publicKey = signer?.publicKey ?? null;

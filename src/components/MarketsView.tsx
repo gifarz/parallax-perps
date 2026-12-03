@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   MagnifyingGlass,
   ArrowsClockwise,
@@ -284,14 +285,16 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
         </div>
       )}
 
-      {/* Quick Swap Modal */}
-      {selectedMarket && quote && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Swap outcome tokens"
-        >
+      {/* Quick Swap Modal (Portaled to document.body so it always centers in viewport) */}
+      {selectedMarket &&
+        quote &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Swap outcome tokens"
+          >
           <div className="w-full max-w-md bg-[#181818] border border-white/[0.12] rounded-2xl p-6 space-y-5 animate-modal-panel">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -403,8 +406,9 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
               </div>
             )}
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
