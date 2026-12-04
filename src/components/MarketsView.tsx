@@ -232,13 +232,13 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2">
-                <div className="font-mono">
-                  <p className="caption-5 text-white/45">POOL VALUE V(P)</p>
-                  <p className="caption-1 text-white">{formatUsdCompact(m.poolValueUsdc)}</p>
+              <div className="pt-3 border-t border-white/[0.06] space-y-3">
+                <div className="flex items-center justify-between font-mono">
+                  <span className="caption-5 text-white/45">POOL VALUE V(P)</span>
+                  <span className="caption-1 text-white">{formatUsdCompact(m.poolValueUsdc)}</span>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={async () => {
@@ -251,7 +251,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
                     }}
                     title="Copy direct market link"
                     aria-label="Copy direct market link"
-                    className="p-2 rounded-lg bg-[#272727] hover:bg-[#313131] text-white/70 hover:text-ice ease-parallax-hover focus-ring"
+                    className="p-2 rounded-lg bg-[#272727] hover:bg-[#313131] text-white/70 hover:text-ice ease-parallax-hover shrink-0 focus-ring"
                   >
                     {copiedPda === m.pda ? <Check size={14} className="text-long" /> : <Copy size={14} />}
                   </button>
@@ -260,7 +260,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
                       type="button"
                       onClick={() => onHedgeMarket(m.pda)}
                       title="Use as Perp Event Hedge in Terminal"
-                      className="px-2.5 py-2 rounded-lg bg-[#272727] hover:bg-ice hover:text-black text-ice button-xsm inline-flex items-center gap-1 ease-parallax-hover focus-ring"
+                      className="flex-1 px-2.5 py-2 rounded-lg bg-[#272727] hover:bg-ice hover:text-black text-ice button-xsm inline-flex items-center justify-center gap-1 ease-parallax-hover whitespace-nowrap focus-ring"
                     >
                       <ShieldCheck size={14} />
                       <span>Hedge</span>
@@ -273,7 +273,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
                       setSelectedMarket(m);
                       setStatus(null);
                     }}
-                    className="px-3 py-2 rounded-lg bg-[#272727] hover:bg-white hover:text-black text-white button-sm inline-flex items-center gap-1.5 ease-parallax-hover disabled:opacity-40 focus-ring"
+                    className="flex-1 px-3 py-2 rounded-lg bg-[#272727] hover:bg-white hover:text-black text-white button-sm inline-flex items-center justify-center gap-1.5 ease-parallax-hover whitespace-nowrap disabled:opacity-40 focus-ring"
                   >
                     <ArrowsLeftRight size={14} weight="bold" />
                     <span>{m.resolved ? "Settled" : "Trade"}</span>
