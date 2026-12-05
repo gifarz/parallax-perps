@@ -84,24 +84,30 @@ export function TradeTerminal({ initialMarketPda, onCreateMatchingPool }: TradeT
     if (initialMarketPda) setSelectedMarketPda(initialMarketPda);
   }, [initialMarketPda]);
 
-  // Live Phoenix Perps CLOB Orderbook & Market Polling (every 3s)
+  // Live Phoenix Perps CLOB Orderbook & Market Polling (every 6s with overlap guard)
   useEffect(() => {
     let active = true;
+    let inFlight = false;
     const poll = async () => {
-      const data = await fetchPhoenixMarkets();
-      if (!active) return;
-      // Keep the last good Phoenix snapshot per market if a single poll hiccups.
-      setPhoenixMarkets((prev) => {
-        const next = { ...prev };
-        for (const [sym, m] of Object.entries(data)) {
-          if (m.isLive || !next[sym]) next[sym] = m;
-          else next[sym] = { ...next[sym], isLive: false };
-        }
-        return next;
-      });
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const data = await fetchPhoenixMarkets();
+        if (!active) return;
+        setPhoenixMarkets((prev) => {
+          const next = { ...prev };
+          for (const [sym, m] of Object.entries(data)) {
+            if (m.isLive || !next[sym]) next[sym] = m;
+            else next[sym] = { ...next[sym], isLive: false };
+          }
+          return next;
+        });
+      } finally {
+        inFlight = false;
+      }
     };
     poll();
-    const id = window.setInterval(poll, 3000);
+    const id = window.setInterval(poll, 6000);
     return () => {
       active = false;
       window.clearInterval(id);
@@ -1022,11 +1028,17 @@ export function TradeTerminal({ initialMarketPda, onCreateMatchingPool }: TradeT
                 }}
                 className="w-full px-3 py-2.5 rounded-lg bg-[#1F1F1F] border border-white/[0.12] text-white body-6 focus-ring"
               >
-                {activeMarkets.map((m) => (
-                  <option key={m.pda} value={m.pda} className="bg-[#181818]">
-                    {m.name} (YES {(m.yesPrice * 100).toFixed(0)}%)
+                {activeMarkets.length === 0 ? (
+                  <option value="" className="bg-[#181818]">
+                    {marketsLoading ? "Loading live $PREDICT pools…" : "No active pools found"}
                   </option>
-                ))}
+                ) : (
+                  activeMarkets.slice(0, 40).map((m) => (
+                    <option key={m.pda} value={m.pda} className="bg-[#181818]">
+                      {m.name} (YES {(m.yesPrice * 100).toFixed(0)}%)
+                    </option>
+                  ))
+                )}
               </select>
 
               {onCreateMatchingPool && priceReady && (

@@ -149,6 +149,16 @@ function inferCategory(name: string): LivePmAmmMarket["category"] {
   return "Protocol";
 }
 
+function readQ64MicroUsdc(view: DataView, offset: number): number {
+  const lo = view.getBigUint64(offset, true);
+  const hi = view.getBigUint64(offset + 8, true);
+  const bi = lo + (hi << 64n);
+  const scale = 1n << 48n;
+  const whole = Number(bi / scale);
+  const frac = Number(bi % scale) / Number(scale);
+  return (whole + frac) / 1_000_000;
+}
+
 export async function fetchLivePmAmmMarkets(
   connection: Connection,
   cluster: SolanaCluster
@@ -156,36 +166,36 @@ export async function fetchLivePmAmmMarkets(
   const start = performance.now();
   try {
     const usdcMint = getUsdcMint(cluster);
-    const readClient = PmAmmClient.readOnly(connection, PM_AMM_PROGRAM_ID, usdcMint);
-    const rawMarkets = await readClient.fetchAllMarkets(443);
+    // Server-side RPC filter: 443-byte Market accounts matching cluster USDC mint (offset 48) and unresolved (offset 312 == 0).
+    // Avoids downloading & Borsh-decoding 7,000+ historical Devnet accounts on the browser main thread.
+    const rawAccounts = await connection.getProgramAccounts(PM_AMM_PROGRAM_ID, {
+      commitment: "confirmed",
+      filters: [
+        { dataSize: 443 },
+        { memcmp: { offset: 48, bytes: usdcMint.toBase58() } },
+        { memcmp: { offset: 312, bytes: "1" } },
+      ],
+    });
     const latencyMs = Math.round(performance.now() - start);
     const nowSecs = Math.floor(Date.now() / 1000);
+    const decoder = new TextDecoder();
 
     const parsed: LivePmAmmMarket[] = [];
-    for (const item of rawMarkets as unknown as Array<{
-      publicKey: PublicKey;
-      account: Record<string, unknown>;
-    }>) {
+    for (const item of rawAccounts) {
       try {
-        const acc = item.account;
-        const collateralMintPk = acc.collateralMint as PublicKey | undefined;
-        if (collateralMintPk && collateralMintPk.toBase58 && collateralMintPk.toBase58() !== usdcMint.toBase58()) {
-          continue;
-        }
-        const idStr = String(acc.marketId ?? acc.id ?? item.publicKey.toBase58().slice(0, 6));
-        const name = decodeMarketName(acc.name, idStr);
-        const endTs = Number(
-          (acc.endTs as { toNumber?: () => number })?.toNumber?.() ?? acc.endTs ?? nowSecs + 86400
-        );
-        const lastAccrualTs = Number(
-          (acc.lastAccrualTs as { toNumber?: () => number })?.toNumber?.() ??
-            acc.lastAccrualTs ??
-            nowSecs
-        );
-        // On-chain I80F48 values are stored in micro-USDC (6 decimals); divide by 1e6 for human USDC
-        const lZero = q64ToNumber(acc.lZero) / 1_000_000;
-        const rawX = q64ToNumber(acc.reserveYes) / 1_000_000;
-        const rawY = q64ToNumber(acc.reserveNo) / 1_000_000;
+        const d = item.account.data;
+        if (d.length < 381) continue;
+        const view = new DataView(d.buffer, d.byteOffset, d.byteLength);
+
+        const endTs = Number(view.getBigInt64(184, true));
+        if (endTs <= nowSecs + 30) continue; // Only active tradeable markets
+
+        const lZero = readQ64MicroUsdc(view, 192);
+        if (lZero <= 0 || !Number.isFinite(lZero)) continue;
+
+        const rawX = readQ64MicroUsdc(view, 208);
+        const rawY = readQ64MicroUsdc(view, 224);
+        const lastAccrualTs = Number(view.getBigInt64(240, true));
 
         const remainingNow = Math.max(endTs - nowSecs, 1);
         const remainingLast = Math.max(endTs - lastAccrualTs, 1);
@@ -198,26 +208,19 @@ export async function fetchLivePmAmmMarkets(
         const yesPrice = lEff > 0 ? pmAmmPrice(reserveYes, reserveNo, lEff) : 0.5;
         const poolVal = lEff > 0 ? pmAmmPoolValue(yesPrice, lEff) : 0;
 
-        const resolvedFlag = Boolean(acc.resolved);
-        const outcomeRaw = acc.outcome as Record<string, unknown> | number | null | undefined;
-        let outcome: "yes" | "no" | null = null;
-        if (resolvedFlag) {
-          if (typeof outcomeRaw === "object" && outcomeRaw !== null) {
-            if ("yes" in outcomeRaw) outcome = "yes";
-            else if ("no" in outcomeRaw) outcome = "no";
-          } else if (outcomeRaw === 1) outcome = "yes";
-          else if (outcomeRaw === 2) outcome = "no";
-        }
-
-        if (lZero <= 0 && !resolvedFlag) continue;
+        const idStr = String(view.getBigUint64(40, true));
+        const nameBytes = d.subarray(315, 379);
+        const zeroIdx = nameBytes.indexOf(0);
+        const rawName = decoder.decode(zeroIdx >= 0 ? nameBytes.subarray(0, zeroIdx) : nameBytes).trim();
+        const name = rawName || `Market #${idStr}`;
 
         parsed.push({
           id: idStr,
-          pda: item.publicKey.toBase58(),
+          pda: item.pubkey.toBase58(),
           name,
-          authority: (acc.authority as PublicKey)?.toBase58?.() ?? "",
-          yesMint: (acc.yesMint as PublicKey)?.toBase58?.() ?? "",
-          noMint: (acc.noMint as PublicKey)?.toBase58?.() ?? "",
+          authority: new PublicKey(d.subarray(8, 40)).toBase58(),
+          yesMint: new PublicKey(d.subarray(80, 112)).toBase58(),
+          noMint: new PublicKey(d.subarray(112, 144)).toBase58(),
           yesPrice,
           noPrice: 1 - yesPrice,
           reserveYes,
@@ -227,25 +230,22 @@ export async function fetchLivePmAmmMarkets(
           poolValueUsdc: poolVal,
           endTs,
           lastAccrualTs,
-          resolved: resolvedFlag,
-          outcome,
-          totalLpShares: q64ToNumber(acc.totalLpShares) / 1_000_000,
+          resolved: false,
+          outcome: null,
+          totalLpShares: readQ64MicroUsdc(view, 296),
           isOnChain: true,
           category: inferCategory(name),
         });
       } catch {
-        // Skip malformed legacy accounts
+        // Skip malformed accounts
       }
     }
 
-    parsed.sort((a, b) => {
-      const aActive = !a.resolved && a.endTs > nowSecs ? 1 : 0;
-      const bActive = !b.resolved && b.endTs > nowSecs ? 1 : 0;
-      if (aActive !== bActive) return bActive - aActive;
-      return b.poolValueUsdc - a.poolValueUsdc;
-    });
+    parsed.sort((a, b) => b.poolValueUsdc - a.poolValueUsdc);
+    const totalActive = parsed.length;
 
-    return { markets: parsed, onChainCount: parsed.length, latencyMs, error: null };
+    // Cap rendered list to top 80 highest-TVL active pools for instant 60fps UI rendering
+    return { markets: parsed.slice(0, 80), onChainCount: totalActive, latencyMs, error: null };
   } catch (err) {
     console.warn("pm-AMM market fetch failed:", err);
     return {
