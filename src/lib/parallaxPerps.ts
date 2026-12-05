@@ -293,7 +293,7 @@ export async function fetchProtocolTraction(
   connection: Connection,
   cluster: SolanaCluster
 ): Promise<ProtocolTractionSnapshot> {
-  const [vaultState, posAccounts, pmSigs] = await Promise.all([
+  const [vaultState, posAccounts, perpSigs, pmSigs] = await Promise.all([
     cluster === "devnet" ? fetchParallaxVaultState(connection) : Promise.resolve(null),
     cluster === "devnet"
       ? connection
@@ -301,6 +301,11 @@ export async function fetchProtocolTraction(
             commitment: "confirmed",
             filters: [{ dataSize: 158 }],
           })
+          .catch(() => [])
+      : Promise.resolve([]),
+    cluster === "devnet"
+      ? connection
+          .getSignaturesForAddress(PARALLAX_PERPS_PROGRAM_ID, { limit: 100 }, "confirmed")
           .catch(() => [])
       : Promise.resolve([]),
     connection
@@ -319,9 +324,12 @@ export async function fetchProtocolTraction(
   }
   allPositions.sort((a, b) => b.positionId - a.positionId);
 
+  const seenSigs = new Set<string>();
   const attributed: AttributedTxItem[] = [];
-  for (const s of pmSigs) {
+  for (const s of [...perpSigs, ...pmSigs]) {
+    if (seenSigs.has(s.signature)) continue;
     if (s.memo && s.memo.includes("parallax:v1")) {
+      seenSigs.add(s.signature);
       attributed.push({
         signature: s.signature,
         slot: s.slot,
@@ -331,13 +339,14 @@ export async function fetchProtocolTraction(
       });
     }
   }
+  attributed.sort((a, b) => b.slot - a.slot);
 
   return {
     vaultState,
     allPositions,
     uniqueTraders: traders.size,
     parallaxPmAmmTxCount: attributed.length,
-    totalScannedPmAmmTxs: pmSigs.length,
+    totalScannedPmAmmTxs: perpSigs.length + pmSigs.length,
     recentAttributedTxs: attributed.slice(0, 20),
   };
 }

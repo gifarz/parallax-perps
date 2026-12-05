@@ -135,7 +135,7 @@ export function StatsView() {
         </div>
 
         <div className="p-5 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-1.5">
-          <p className="caption-5 font-mono text-white/50">PARALLAX MEMO TXS ON $PREDICT</p>
+          <p className="caption-5 font-mono text-white/50">VERIFIED PARALLAX:V1 TXS</p>
           <p className="heading-4 font-mono text-ice">
             {snapshot?.parallaxPmAmmTxCount ?? 0}
           </p>
