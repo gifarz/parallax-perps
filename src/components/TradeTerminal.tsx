@@ -1229,8 +1229,8 @@ export function TradeTerminal({ initialMarketPda, onCreateMatchingPool }: TradeT
                 ) : (
                   <WarningCircle size={18} weight="fill" className="shrink-0 mt-0.5" />
                 )}
-                <div className="space-y-1">
-                  <p>{txStatus.message}</p>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="break-words [overflow-wrap:anywhere]">{txStatus.message}</p>
                   {txStatus.sig && (
                     <a
                       href={getExplorerUrl("tx", txStatus.sig, cluster)}

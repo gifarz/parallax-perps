@@ -419,13 +419,17 @@ export function formatSolanaError(err: unknown, usdcLabel: string): string {
   if (msg.includes("6007") || msg.includes("0x1777") || msg.includes("SlippageExceeded")) {
     return "Pool price moved during submission (SlippageExceeded). Retry to fetch fresh rescaled reserves.";
   }
+  if (msg.includes("exceeded CUs meter")) {
+    return "Transaction exceeded compute budget on this pool. Try a smaller hedge stake or another pool.";
+  }
   if (
     msg.toLowerCase().includes("insufficient funds") ||
     /custom program error:\s*0x1(?![0-9a-fA-F])/i.test(msg)
   ) {
-    return `Insufficient ${usdcLabel} or SOL balance for this transaction. (${msg.slice(0, 140)})`;
+    return `Insufficient ${usdcLabel} or SOL balance for this transaction.`;
   }
-  return msg;
+  const clean = msg.replace(/Logs:\s*\[[\s\S]*$/m, "").trim();
+  return clean.length > 220 ? `${clean.slice(0, 220)}…` : clean || msg.slice(0, 220);
 }
 
 export async function requestDevnetFaucet(

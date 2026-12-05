@@ -169,9 +169,9 @@ export async function executeAtomicPerpAndHedge(params: {
   const slip = (params.slippageBps ?? 500) / 10_000;
   const minOutMicro = Math.max(0, Math.floor(freshExpectedOut * (1 - slip) * 1_000_000));
 
-  // Pre-instructions: compute budget + idempotent ATAs for YES/NO/DAO/Creator
+  // Pre-instructions: max Solana compute budget (1.4M CU, matching @pm-amm/sdk CU.HEAVY) + idempotent ATAs
   const ixs: TransactionInstruction[] = [
-    ComputeBudgetProgram.setComputeUnitLimit({ units: 450_000 }),
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }),
     createAssociatedTokenAccountIdempotentInstruction(
       params.wallet.publicKey,
       getAssociatedTokenAddressSync(yesMint, params.wallet.publicKey),
