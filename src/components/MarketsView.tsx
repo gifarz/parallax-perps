@@ -47,6 +47,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
     markets,
     marketsLoading,
     onChainMarketCount,
+    marketsError,
     refreshMarkets,
     refreshBalances,
     refreshOutcomePositions,
@@ -94,7 +95,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
       return;
     }
     if (!selectedMarket.isOnChain) {
-      setStatus({ ok: true, msg: "Simulated swap executed (Devnet RPC offline fallback)." });
+      setStatus({ ok: false, msg: "This pool is not available on-chain. Refresh markets and try again." });
       return;
     }
     if (solBalance < 0.005) {
@@ -138,9 +139,17 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
           <p className="body-6 text-white/60">
             Reserves rescaled in real time via L_eff(t) = L_0 * sqrt(T - t).{" "}
             {onChainMarketCount > 0
-              ? `Loaded ${onChainMarketCount} live Devnet pools.`
-              : "Showing active catalyst pools."}
+              ? `Loaded ${onChainMarketCount} live ${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"} pools from program GV1F…N16y.`
+              : marketsLoading
+                ? "Reading pools from the chain…"
+                : `No live pools found on ${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"}. Create one in 05 Create.`}
           </p>
+          {marketsError && (
+            <p className="caption-3 text-amber-300">
+              RPC read failed ({marketsError.slice(0, 120)}). Showing the last good snapshot. Try another RPC in the
+              network menu.
+            </p>
+          )}
         </div>
 
         <button
@@ -149,7 +158,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
           className="px-4 py-2 rounded-lg bg-[#272727] hover:bg-[#313131] text-white button-sm inline-flex items-center gap-2 self-start sm:self-auto focus-ring"
         >
           <ArrowsClockwise size={16} className={marketsLoading ? "animate-spin text-ice" : ""} />
-          <span>Refresh Devnet</span>
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -299,7 +308,7 @@ export function MarketsView({ onHedgeMarket }: MarketsViewProps) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="caption-5 font-mono text-ice">
-                  $PREDICT pm-AMM · {selectedMarket.isOnChain ? "LIVE DEVNET" : "PREVIEW"}
+                  $PREDICT pm-AMM · {cluster === "mainnet-beta" ? "LIVE MAINNET" : "LIVE DEVNET"}
                 </span>
                 <h2 className="title-2 text-white mt-1">{selectedMarket.name}</h2>
               </div>

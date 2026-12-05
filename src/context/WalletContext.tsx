@@ -13,6 +13,12 @@ import {
   requestDevnetFaucet,
   requestDevnetSolAirdrop,
 } from "../lib/solana";
+import {
+  fetchParallaxVaultState,
+  fetchTraderPerpPositions,
+  OnChainPerpPosition,
+  ParallaxVaultState,
+} from "../lib/parallaxPerps";
 
 export type WalletKind = "burner" | "solflare" | "phantom" | null;
 
@@ -34,8 +40,12 @@ interface WalletContextValue {
   markets: LivePmAmmMarket[];
   marketsLoading: boolean;
   onChainMarketCount: number;
+  marketsError: string | null;
   outcomePositions: WalletOutcomePosition[];
   positionsLoading: boolean;
+  vaultState: ParallaxVaultState | null;
+  perpPositions: OnChainPerpPosition[];
+  perpPositionsLoading: boolean;
   connectBurner: () => Promise<void>;
   connectSolflare: () => Promise<void>;
   connectPhantom: () => Promise<void>;
@@ -45,6 +55,7 @@ interface WalletContextValue {
   refreshBalances: () => Promise<void>;
   refreshMarkets: () => Promise<void>;
   refreshOutcomePositions: () => Promise<void>;
+  refreshPerpState: () => Promise<void>;
   setNetworkConfig: (cluster: SolanaCluster, provider: RpcProviderId) => void;
 }
 
@@ -107,9 +118,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [markets, setMarkets] = useState<LivePmAmmMarket[]>([]);
   const [marketsLoading, setMarketsLoading] = useState(true);
   const [onChainMarketCount, setOnChainMarketCount] = useState(0);
+  const [marketsError, setMarketsError] = useState<string | null>(null);
 
   const [outcomePositions, setOutcomePositions] = useState<WalletOutcomePosition[]>([]);
   const [positionsLoading, setPositionsLoading] = useState(false);
+  const [vaultState, setVaultState] = useState<ParallaxVaultState | null>(null);
+  const [perpPositions, setPerpPositions] = useState<OnChainPerpPosition[]>([]);
+  const [perpPositionsLoading, setPerpPositionsLoading] = useState(false);
 
   const usdcLabel = cluster === "mainnet-beta" ? "USDC" : "mUSDC";
 
@@ -146,8 +161,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const refreshMarkets = useCallback(async () => {
     setMarketsLoading(true);
     const res = await fetchLivePmAmmMarkets(connection, cluster);
-    setMarkets(res.markets);
-    setOnChainMarketCount(res.onChainCount);
+    if (res.error) {
+      // Keep the last good on-chain snapshot; never substitute invented pools.
+      setMarketsError(res.error);
+    } else {
+      setMarkets(res.markets);
+      setOnChainMarketCount(res.onChainCount);
+      setMarketsError(null);
+    }
     setRpcLatencyMs(res.latencyMs);
     setMarketsLoading(false);
   }, [connection, cluster]);
@@ -163,6 +184,25 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     setPositionsLoading(false);
   }, [connection, publicKey, markets]);
 
+  const refreshPerpState = useCallback(async () => {
+    if (cluster !== "devnet") {
+      setVaultState(null);
+      setPerpPositions([]);
+      return;
+    }
+    setPerpPositionsLoading(true);
+    try {
+      const [vs, pos] = await Promise.all([
+        fetchParallaxVaultState(connection),
+        publicKey ? fetchTraderPerpPositions(connection, publicKey) : Promise.resolve([]),
+      ]);
+      setVaultState(vs);
+      setPerpPositions(pos);
+    } finally {
+      setPerpPositionsLoading(false);
+    }
+  }, [connection, publicKey, cluster]);
+
   useEffect(() => {
     refreshMarkets();
   }, [refreshMarkets]);
@@ -174,6 +214,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshOutcomePositions();
   }, [refreshOutcomePositions]);
+
+  useEffect(() => {
+    refreshPerpState();
+  }, [refreshPerpState]);
 
   // Restore burner wallet on Devnet
   useEffect(() => {
@@ -309,10 +353,15 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
   const setNetworkConfig = useCallback(
     (nextCluster: SolanaCluster, provider: RpcProviderId) => {
+      if (nextCluster !== cluster) {
+        // Markets are cluster-specific; drop the old snapshot so nothing from another cluster lingers.
+        setMarkets([]);
+        setOnChainMarketCount(0);
+      }
       setCluster(nextCluster);
       setRpcProvider(provider);
     },
-    []
+    [cluster]
   );
 
   return (
@@ -335,8 +384,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         markets,
         marketsLoading,
         onChainMarketCount,
+        marketsError,
         outcomePositions,
         positionsLoading,
+        vaultState,
+        perpPositions,
+        perpPositionsLoading,
         connectBurner,
         connectSolflare,
         connectPhantom,
@@ -346,6 +399,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         refreshBalances,
         refreshMarkets,
         refreshOutcomePositions,
+        refreshPerpState,
         setNetworkConfig,
       }}
     >

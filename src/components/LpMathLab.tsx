@@ -113,7 +113,7 @@ export function LpMathLab() {
     }
     if (!selectedMarket) return;
     if (!selectedMarket.isOnChain) {
-      setTxMsg({ ok: true, msg: "Simulated LP deposit recorded (Devnet RPC offline fallback)." });
+      setTxMsg({ ok: false, msg: "This pool is not available on-chain. Refresh markets and try again." });
       return;
     }
     if (solBalance < 0.005) {
@@ -148,7 +148,7 @@ export function LpMathLab() {
     setTxMsg(null);
     if (!signer || !selectedMarket) return;
     if (!selectedMarket.isOnChain) {
-      setTxMsg({ ok: true, msg: "Simulated dC_t residuals claimed." });
+      setTxMsg({ ok: false, msg: "This pool is not available on-chain. Refresh markets and try again." });
       return;
     }
     setBusy(true);
@@ -159,7 +159,7 @@ export function LpMathLab() {
         cluster,
         marketPda: selectedMarket.pda,
       });
-      setTxMsg({ ok: true, msg: "Claimed accrued dC_t LP residuals on Devnet.", sig });
+      setTxMsg({ ok: true, msg: `Claimed accrued dC_t LP residuals on ${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"}.`, sig });
       await refreshBalances();
     } catch (err) {
       setTxMsg({

@@ -17,7 +17,7 @@ import { useWallet } from "../context/WalletContext";
 import { RPC_PROVIDER_META, RpcProviderId, SolanaCluster } from "../lib/solana";
 import { BrandLogo } from "./BrandLogo";
 
-export type AppView = "overview" | "terminal" | "markets" | "lab" | "create" | "portfolio";
+export type AppView = "overview" | "terminal" | "markets" | "lab" | "create" | "portfolio" | "stats";
 
 interface NavbarProps {
   activeView: AppView;
@@ -31,6 +31,7 @@ const NAV_ITEMS: Array<{ id: AppView; label: string; index: string }> = [
   { id: "lab", label: "LP & Math", index: "04" },
   { id: "create", label: "Create", index: "05" },
   { id: "portfolio", label: "Portfolio", index: "06" },
+  { id: "stats", label: "Stats", index: "07" },
 ];
 
 export function Navbar({ activeView, onNavigate }: NavbarProps) {

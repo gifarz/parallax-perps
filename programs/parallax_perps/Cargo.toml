@@ -1,0 +1,21 @@
+[package]
+name = "parallax_perps"
+version = "0.1.0"
+description = "PARALLAX On-Chain Event-Hedged Perpetuals Vault (composable atomically with $PREDICT pm-AMM)"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "parallax_perps"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+
+[dependencies]
+anchor-lang = "0.31.1"
+anchor-spl = "0.31.1"

@@ -23,29 +23,23 @@ import {
   LivePmAmmMarket,
   ProgramActivityItem,
 } from "../lib/solana";
-import { PYTH_FEEDS, fetchPythHermesPrices, LiveOraclePrice } from "../lib/pyth";
+import { PERP_MARKETS, fetchPhoenixMarkets, LivePhoenixMarket } from "../lib/phoenix";
+import {
+  executeAddPerpMargin,
+  executeAtomicPerpAndHedge,
+  executeClosePerpPosition,
+  OnChainPerpPosition,
+  PARALLAX_PERPS_PROGRAM_ID,
+} from "../lib/parallaxPerps";
 
-interface OpenHedgedPosition {
-  id: string;
-  perpSymbol: string;
-  perpSide: "long" | "short";
-  marginUsdc: number;
-  leverage: number;
-  entryPrice: number;
-  liquidationPrice: number;
-  marketName: string;
-  hedgeSide: "yes" | "no";
-  hedgeUsdc: number;
-  outcomeTokens: number;
-  txSignature: string | null;
-  timestamp: string;
-}
+import { CreateMarketPreset } from "./CreateMarketView";
 
 interface TradeTerminalProps {
   initialMarketPda?: string | null;
+  onCreateMatchingPool?: (preset: CreateMarketPreset) => void;
 }
 
-export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
+export function TradeTerminal({ initialMarketPda, onCreateMatchingPool }: TradeTerminalProps) {
   const {
     cluster,
     usdcLabel,
@@ -56,6 +50,9 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
     connection,
     markets,
     marketsLoading,
+    vaultState,
+    perpPositions,
+    perpPositionsLoading,
     connectBurner,
     dripFaucet,
     airdropSol,
@@ -63,37 +60,48 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
     refreshBalances,
     refreshMarkets,
     refreshOutcomePositions,
+    refreshPerpState,
   } = useWallet();
 
   const [selectedAssetIdx, setSelectedAssetIdx] = useState(0);
-  const [pythPrices, setPythPrices] = useState<Record<string, LiveOraclePrice>>({});
+  const [phoenixMarkets, setPhoenixMarkets] = useState<Record<string, LivePhoenixMarket>>({});
   const [perpSide, setPerpSide] = useState<"long" | "short">("long");
-  const [marginUsdc, setMarginUsdc] = useState(500);
+  const [marginUsdc, setMarginUsdc] = useState(100);
   const [leverage, setLeverage] = useState(10);
   const [adverseShockPct, setAdverseShockPct] = useState(12);
   const [adverseEventOutcome, setAdverseEventOutcome] = useState<"yes" | "no">("no");
   const [selectedMarketPda, setSelectedMarketPda] = useState<string>(initialMarketPda ?? "");
   const [customHedgeUsdc, setCustomHedgeUsdc] = useState<number | null>(null);
+  const [execMode, setExecMode] = useState<"atomic" | "hedge-only">("atomic");
 
   const [executing, setExecuting] = useState(false);
+  const [busyPosPda, setBusyPosPda] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [txStatus, setTxStatus] = useState<{ type: "ok" | "err"; message: string; sig?: string } | null>(null);
-  const [positions, setPositions] = useState<OpenHedgedPosition[]>([]);
   const [activityTape, setActivityTape] = useState<ProgramActivityItem[]>([]);
 
   useEffect(() => {
     if (initialMarketPda) setSelectedMarketPda(initialMarketPda);
   }, [initialMarketPda]);
 
-  // Live Pyth Hermes v2 Oracle Price Polling (every 5s)
+  // Live Phoenix Perps CLOB Orderbook & Market Polling (every 3s)
   useEffect(() => {
     let active = true;
     const poll = async () => {
-      const data = await fetchPythHermesPrices();
-      if (active) setPythPrices(data);
+      const data = await fetchPhoenixMarkets();
+      if (!active) return;
+      // Keep the last good Phoenix snapshot per market if a single poll hiccups.
+      setPhoenixMarkets((prev) => {
+        const next = { ...prev };
+        for (const [sym, m] of Object.entries(data)) {
+          if (m.isLive || !next[sym]) next[sym] = m;
+          else next[sym] = { ...next[sym], isLive: false };
+        }
+        return next;
+      });
     };
     poll();
-    const id = window.setInterval(poll, 5000);
+    const id = window.setInterval(poll, 3000);
     return () => {
       active = false;
       window.clearInterval(id);
@@ -115,27 +123,21 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
     };
   }, [connection]);
 
-  const asset = PYTH_FEEDS[selectedAssetIdx];
-  const oracle = pythPrices[asset.symbol];
-  const livePrice = oracle?.price ?? asset.fallbackPrice;
-  const oracleConf = oracle?.conf ?? livePrice * 0.0003;
-  const isPythLive = Boolean(oracle?.isLive);
-
-  // Synthetic Phoenix-Style CLOB Depth Ladder centered around live Pyth mark price
-  const orderbook = useMemo(() => {
-    const step = livePrice >= 10000 ? 12 : livePrice >= 100 ? 0.15 : 0.002;
-    const asks = [3, 2, 1].map((lvl) => ({
-      price: livePrice + step * lvl,
-      size: Math.round((42 + lvl * 28.4) * (livePrice < 10 ? 100 : 1)),
-      depthPct: 35 + lvl * 20,
-    }));
-    const bids = [1, 2, 3].map((lvl) => ({
-      price: livePrice - step * lvl,
-      size: Math.round((46 + lvl * 31.2) * (livePrice < 10 ? 100 : 1)),
-      depthPct: 38 + lvl * 19,
-    }));
-    return { asks, bids, spreadBps: ((step * 2) / livePrice) * 10000 };
-  }, [livePrice]);
+  const asset = PERP_MARKETS[selectedAssetIdx];
+  const phx = phoenixMarkets[asset.symbol];
+  const priceReady = typeof phx?.mid === "number" && phx.mid > 0;
+  // Math needs a positive number; while loading the UI shows "—" and execution waits for a live quote.
+  const livePrice = priceReady ? (phx!.mid as number) : 1;
+  const isPhoenixLive = Boolean(phx?.isLive);
+  const priceDecimals = livePrice < 10 ? 4 : 2;
+  const fmtPrice = (v: number) =>
+    priceReady ? `$${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: priceDecimals })}` : "—";
+  const fmtCompactUsd = (v: number | null | undefined) => {
+    if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+    if (v >= 1_000_000) return `$${(v / 1_000_000).toFixed(2)}M`;
+    if (v >= 1_000) return `$${(v / 1_000).toFixed(1)}K`;
+    return `$${v.toFixed(0)}`;
+  };
 
   const activeMarkets = useMemo(() => {
     const nowSecs = Math.floor(Date.now() / 1000);
@@ -249,6 +251,18 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
     window.open(shareUrl, "_blank", "noopener,noreferrer");
   };
 
+  const atomicAvailable = cluster === "devnet" && Boolean(vaultState?.initialized);
+  const effectiveMode = atomicAvailable ? execMode : "hedge-only";
+  const openPerpPositions = useMemo(
+    () => perpPositions.filter((p) => p.status === "open"),
+    [perpPositions]
+  );
+  const marketNameByPda = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of markets) map.set(m.pda, m.name);
+    return map;
+  }, [markets]);
+
   const handleExecuteHedgedTrade = async () => {
     setTxStatus(null);
     if (!signer) {
@@ -259,27 +273,58 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
       });
       return;
     }
-    if (!selectedMarket) {
-      setTxStatus({ type: "err", message: "No active pm-AMM pool selected." });
+    if (!selectedMarket || !selectedMarket.isOnChain) {
+      setTxStatus({ type: "err", message: "No live on-chain pm-AMM pool selected. Refresh pools or create one in 05 Create." });
+      return;
+    }
+    if (!priceReady) {
+      setTxStatus({ type: "err", message: "Waiting for the live Phoenix Perps quote. Try again in a few seconds." });
       return;
     }
 
     setExecuting(true);
     try {
-      const tradeUsdc = Math.min(hedgePlan.recommendedHedgeUsdc, Math.max(usdcBalance * 0.9, 5));
-      let sig: string | null = null;
+      if (solBalance < 0.008) {
+        throw new Error(
+          "Your wallet needs at least 0.01 SOL for gas & account rent. Click 'Drip 1,000 mUSDC' or 'Airdrop 1 SOL Gas' below, then execute again."
+        );
+      }
 
-      if (selectedMarket.isOnChain) {
-        if (solBalance < 0.005) {
+      const hedgeStake = customHedgeUsdc ?? hedgePlan.recommendedHedgeUsdc;
+
+      if (effectiveMode === "atomic") {
+        const totalNeeded = marginUsdc + hedgeStake;
+        if (usdcBalance < totalNeeded) {
           throw new Error(
-            "Your wallet has 0 SOL for gas fees. Click 'Drip 1,000 mUSDC + 0.2 SOL' or 'Airdrop 1 Devnet SOL' below, wait 3 seconds, then execute again."
+            `Need $${totalNeeded.toFixed(2)} ${usdcLabel} ($${marginUsdc} perp margin + $${hedgeStake.toFixed(2)} pm-AMM hedge). Balance: $${usdcBalance.toFixed(2)}. Lower margin or drip from faucet.`
           );
         }
+        const res = await executeAtomicPerpAndHedge({
+          connection,
+          wallet: signer,
+          cluster,
+          marketIndex: selectedAssetIdx,
+          isLong: perpSide === "long",
+          marginUsdcHuman: marginUsdc,
+          leverage,
+          entryPriceUsd: livePrice,
+          hedgeMarketPda: selectedMarket.pda,
+          hedgeDirection: hedgePlan.hedgeDirection,
+          hedgeStakeUsdcHuman: hedgeStake,
+          expectedOutHuman: hedgePlan.expectedOutcomeTokens,
+        });
+        setTxStatus({
+          type: "ok",
+          message: `Atomic tx confirmed: opened on-chain ${asset.symbol} #${res.positionId} + swapped $${hedgeStake.toFixed(2)} into $PREDICT pm-AMM in 1 Solana transaction.`,
+          sig: res.signature,
+        });
+        await Promise.all([refreshBalances(), refreshMarkets(), refreshOutcomePositions(), refreshPerpState()]);
+      } else {
         if (usdcBalance < 1) {
           throw new Error(`Insufficient ${usdcLabel}. Claim from the faucet or fund your wallet first.`);
         }
-        const safeAmount = Math.min(tradeUsdc, usdcBalance - 0.5);
-        sig = await executeOnChainSwap({
+        const safeAmount = Math.min(hedgeStake, usdcBalance - 0.5);
+        const sig = await executeOnChainSwap({
           connection,
           wallet: signer,
           cluster,
@@ -289,34 +334,11 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
           expectedOutHuman:
             hedgePlan.expectedOutcomeTokens * (safeAmount / Math.max(hedgePlan.recommendedHedgeUsdc, 1)),
         });
-      }
-
-      const newPos: OpenHedgedPosition = {
-        id: `${Date.now()}`,
-        perpSymbol: asset.symbol,
-        perpSide,
-        marginUsdc,
-        leverage,
-        entryPrice: livePrice,
-        liquidationPrice: hedgePlan.liquidationPrice,
-        marketName: selectedMarket.name,
-        hedgeSide: hedgePlan.hedgeSide,
-        hedgeUsdc: tradeUsdc,
-        outcomeTokens: hedgePlan.expectedOutcomeTokens,
-        txSignature: sig,
-        timestamp: new Date().toLocaleTimeString(),
-      };
-
-      setPositions((prev) => [newPos, ...prev]);
-      setTxStatus({
-        type: "ok",
-        message: sig
-          ? `Event hedge swap confirmed on Solana ${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"}.`
-          : "Simulated hedged position opened (RPC offline fallback).",
-        sig: sig ?? undefined,
-      });
-
-      if (sig) {
+        setTxStatus({
+          type: "ok",
+          message: `pm-AMM hedge swap confirmed on Solana ${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"}.`,
+          sig,
+        });
         await Promise.all([refreshBalances(), refreshMarkets(), refreshOutcomePositions()]);
       }
     } catch (err) {
@@ -329,13 +351,68 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
     }
   };
 
+  const handleClosePerp = async (pos: OnChainPerpPosition) => {
+    if (!signer) return;
+    const mark = phoenixMarkets[pos.symbol]?.mid ?? pos.entryPrice;
+    setBusyPosPda(pos.pda);
+    setTxStatus(null);
+    try {
+      const sig = await executeClosePerpPosition({
+        connection,
+        wallet: signer,
+        positionPda: pos.pda,
+        exitPriceUsd: mark,
+      });
+      setTxStatus({
+        type: "ok",
+        message: `Closed on-chain ${pos.symbol} #${pos.positionId} at $${mark.toFixed(mark < 10 ? 4 : 2)} and settled ${usdcLabel} from vault.`,
+        sig,
+      });
+      await Promise.all([refreshBalances(), refreshPerpState()]);
+    } catch (err) {
+      setTxStatus({ type: "err", message: formatSolanaError(err, usdcLabel) });
+    } finally {
+      setBusyPosPda(null);
+    }
+  };
+
+  const handleDefendMargin = async (pos: OnChainPerpPosition) => {
+    if (!signer) return;
+    const topUp = Math.min(25, Math.max(1, Math.floor(usdcBalance)));
+    if (usdcBalance < 1) {
+      setTxStatus({ type: "err", message: `Need at least 1 ${usdcLabel} to add margin.` });
+      return;
+    }
+    setBusyPosPda(pos.pda);
+    setTxStatus(null);
+    try {
+      const sig = await executeAddPerpMargin({
+        connection,
+        wallet: signer,
+        positionPda: pos.pda,
+        amountUsdcHuman: topUp,
+      });
+      setTxStatus({
+        type: "ok",
+        message: `Added +$${topUp} ${usdcLabel} margin to ${pos.symbol} #${pos.positionId} — on-chain liquidation price updated.`,
+        sig,
+      });
+      await Promise.all([refreshBalances(), refreshPerpState()]);
+    } catch (err) {
+      setTxStatus({ type: "err", message: formatSolanaError(err, usdcLabel) });
+    } finally {
+      setBusyPosPda(null);
+    }
+  };
+
   return (
     <div className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1380px] mx-auto space-y-6">
-      {/* Top Perp Market Selector Strip (Live Pyth Hermes Oracle) */}
+      {/* Top Perp Market Selector Strip (Live Phoenix Perps CLOB) */}
       <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#181818] border border-white/[0.08]">
         <div className="flex flex-wrap items-center gap-2">
-          {PYTH_FEEDS.map((a, idx) => {
+          {PERP_MARKETS.map((a, idx) => {
             const active = idx === selectedAssetIdx;
+            const mid = phoenixMarkets[a.symbol]?.mid;
             return (
               <button
                 key={a.symbol}
@@ -349,7 +426,9 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
               >
                 <div className="flex items-center gap-2">
                   <span className="title-4 font-mono">{a.symbol}</span>
-                  <span className="caption-5 font-mono text-long">+{a.change24h}%</span>
+                  <span className="caption-5 font-mono text-ice">
+                    {mid ? `$${mid.toLocaleString(undefined, { maximumFractionDigits: mid < 10 ? 4 : 2 })}` : "—"}
+                  </span>
                 </div>
               </button>
             );
@@ -359,22 +438,28 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
         <div className="flex flex-wrap items-center gap-5 font-mono">
           <div>
             <p className="caption-5 text-white/45 flex items-center gap-1.5">
-              <span>PYTH MARK</span>
+              <span>PHOENIX MID</span>
               <span
-                className={`w-1.5 h-1.5 rounded-full ${isPythLive ? "bg-long" : "bg-amber-300"}`}
+                className={`w-1.5 h-1.5 rounded-full ${isPhoenixLive ? "bg-long" : "bg-amber-300"}`}
               />
             </p>
-            <p className="title-2 text-white">
-              ${livePrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: livePrice < 10 ? 4 : 2 })}
+            <p className="title-2 text-white">{priceReady ? fmtPrice(livePrice) : "Loading…"}</p>
+          </div>
+          <div>
+            <p className="caption-5 text-white/45">CLOB SPREAD</p>
+            <p className="title-4 text-ice">
+              {phx?.spreadBps !== null && phx?.spreadBps !== undefined ? `${phx.spreadBps.toFixed(1)} bps` : "—"}
             </p>
           </div>
           <div>
-            <p className="caption-5 text-white/45">ORACLE CONF</p>
-            <p className="title-4 text-ice">±${oracleConf.toFixed(livePrice < 10 ? 4 : 2)}</p>
+            <p className="caption-5 text-white/45">OPEN INTEREST</p>
+            <p className="title-4 text-white">{fmtCompactUsd(phx?.openInterestUsd)}</p>
           </div>
           <div>
-            <p className="caption-5 text-white/45">1H FUNDING</p>
-            <p className="title-4 text-long">+{(asset.fundingHourly * 100).toFixed(3)}%</p>
+            <p className="caption-5 text-white/45">SOLANA SLOT</p>
+            <p className={`title-4 ${isPhoenixLive ? "text-long" : "text-amber-300"}`}>
+              {phx?.slot ? phx.slot.toLocaleString() : "offline"}
+            </p>
           </div>
           <button
             type="button"
@@ -390,7 +475,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
 
       {/* Main 12-Col Terminal Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 7 Cols: Payoff Curve + Phoenix Depth Ladder + Active Positions */}
+        {/* Left 7 Cols: Payoff Curve + Live On-Chain Tape + Active Positions */}
         <div className="lg:col-span-7 space-y-6">
           {/* Interactive Payoff & Liquidation Protection Visualizer */}
           <div className="p-5 sm:p-6 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-4">
@@ -487,7 +572,7 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
               <div className="p-3 rounded-xl bg-[#1F1F1F] border border-white/[0.06]">
                 <p className="caption-5 font-mono text-white/45">LIQ PRICE</p>
                 <p className="title-3 font-mono text-short mt-0.5">
-                  ${hedgePlan.liquidationPrice.toFixed(2)}
+                  {fmtPrice(hedgePlan.liquidationPrice)}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-[#1F1F1F] border border-white/[0.06]">
@@ -506,64 +591,80 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
             </div>
           </div>
 
-          {/* Phoenix-Style CLOB Depth Reference Ladder */}
+          {/* Live Phoenix Perps CLOB Orderbook Depth */}
           <div className="p-5 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="caption-5 font-mono text-ice">PHOENIX CLOB REFERENCE DEPTH</p>
-                <h3 className="title-4 text-white">{asset.symbol} Instant Crankless Liquidity</h3>
+                <p className="caption-5 font-mono text-ice uppercase flex items-center gap-1.5">
+                  <span className={`w-1.5 h-1.5 rounded-full ${isPhoenixLive ? "bg-long" : "bg-amber-300"}`} />
+                  <span>LIVE PHOENIX PERPS CLOB · perp-api.phoenix.trade</span>
+                </p>
+                <h3 className="title-4 text-white">
+                  {asset.symbol} Top-5 Orderbook
+                  {phx?.maxLeverage ? ` · Up to ${phx.maxLeverage}×` : ""}
+                </h3>
               </div>
               <span className="caption-4 font-mono text-white/50">
-                SPREAD {orderbook.spreadBps.toFixed(1)} bps
+                {phx?.spreadBps !== null && phx?.spreadBps !== undefined
+                  ? `SPREAD ${phx.spreadBps.toFixed(1)} bps`
+                  : "Loading book…"}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono caption-4">
-              {/* Bids */}
-              <div className="space-y-1">
-                <div className="flex justify-between text-white/40 px-2">
-                  <span>BID ({asset.name})</span>
-                  <span>SIZE</span>
-                </div>
-                {orderbook.bids.map((b, i) => (
-                  <div
-                    key={i}
-                    className="relative flex justify-between px-2 py-1 rounded bg-[#1F1F1F] overflow-hidden"
-                  >
-                    <div
-                      className="absolute inset-y-0 left-0 bg-long/15 transition-all duration-500 ease-parallax"
-                      style={{ width: `${b.depthPct}%` }}
-                    />
-                    <span className="relative text-long">
-                      ${b.price.toFixed(livePrice < 10 ? 4 : 2)}
-                    </span>
-                    <span className="relative text-white/80">{b.size}</span>
+            {!phx || (phx.bids.length === 0 && phx.asks.length === 0) ? (
+              <p className="caption-2 font-mono text-white/45">
+                Fetching live Phoenix Perps bids and asks…
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono caption-4">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-white/40 px-2">
+                    <span>BID ({asset.phoenixSymbol})</span>
+                    <span>SIZE</span>
                   </div>
-                ))}
-              </div>
-              {/* Asks */}
-              <div className="space-y-1">
-                <div className="flex justify-between text-white/40 px-2">
-                  <span>ASK ({asset.name})</span>
-                  <span>SIZE</span>
-                </div>
-                {orderbook.asks.map((a, i) => (
-                  <div
-                    key={i}
-                    className="relative flex justify-between px-2 py-1 rounded bg-[#1F1F1F] overflow-hidden"
-                  >
+                  {phx.bids.map((b, i) => (
                     <div
-                      className="absolute inset-y-0 right-0 bg-short/15 transition-all duration-500 ease-parallax"
-                      style={{ width: `${a.depthPct}%` }}
-                    />
-                    <span className="relative text-short">
-                      ${a.price.toFixed(livePrice < 10 ? 4 : 2)}
-                    </span>
-                    <span className="relative text-white/80">{a.size}</span>
+                      key={i}
+                      className="relative flex justify-between px-2 py-1 rounded bg-[#1F1F1F] overflow-hidden"
+                    >
+                      <div
+                        className="absolute inset-y-0 left-0 bg-long/15 transition-all duration-300"
+                        style={{ width: `${b.depthPct}%` }}
+                      />
+                      <span className="relative text-long">
+                        ${b.price.toFixed(priceDecimals)}
+                      </span>
+                      <span className="relative text-white/80">
+                        {b.size.toLocaleString(undefined, { maximumFractionDigits: b.size < 1 ? 4 : 2 })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-white/40 px-2">
+                    <span>ASK ({asset.phoenixSymbol})</span>
+                    <span>SIZE</span>
                   </div>
-                ))}
+                  {phx.asks.map((a, i) => (
+                    <div
+                      key={i}
+                      className="relative flex justify-between px-2 py-1 rounded bg-[#1F1F1F] overflow-hidden"
+                    >
+                      <div
+                        className="absolute inset-y-0 right-0 bg-short/15 transition-all duration-300"
+                        style={{ width: `${a.depthPct}%` }}
+                      />
+                      <span className="relative text-short">
+                        ${a.price.toFixed(priceDecimals)}
+                      </span>
+                      <span className="relative text-white/80">
+                        {a.size.toLocaleString(undefined, { maximumFractionDigits: a.size < 1 ? 4 : 2 })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Live On-Chain $PREDICT pm-AMM Activity Tape */}
@@ -627,63 +728,147 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
             )}
           </div>
 
-          {/* Active Hedged Positions Table */}
+          {/* On-Chain Perp Positions (PARALLAX Anchor Vault) */}
           <div className="p-5 sm:p-6 rounded-2xl bg-[#181818] border border-white/[0.08] space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="title-2 text-white">Session Event Hedged Positions</h3>
-              <span className="caption-4 font-mono text-white/45">{positions.length} OPEN</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="caption-5 font-mono text-ice uppercase">
+                  PARALLAX PERP VAULT · {PARALLAX_PERPS_PROGRAM_ID.toBase58().slice(0, 4)}…
+                  {PARALLAX_PERPS_PROGRAM_ID.toBase58().slice(-4)}
+                </p>
+                <h3 className="title-2 text-white">On-Chain Event-Hedged Positions</h3>
+              </div>
+              <div className="flex items-center gap-3 caption-4 font-mono">
+                {vaultState?.initialized && (
+                  <span className="text-white/55">
+                    Vault ${vaultState.vaultBalanceUsdc.toFixed(0)} · {vaultState.totalPositions} total
+                  </span>
+                )}
+                <span className="text-ice">{openPerpPositions.length} OPEN</span>
+              </div>
             </div>
 
-            {positions.length === 0 ? (
+            {perpPositionsLoading && perpPositions.length === 0 ? (
+              <p className="caption-2 font-mono text-white/45">
+                Loading on-chain Position PDAs from Solana…
+              </p>
+            ) : perpPositions.length === 0 ? (
               <div className="p-5 rounded-xl bg-[#1F1F1F] border border-white/[0.06] text-center space-y-2">
                 <ShieldCheck size={26} weight="duotone" className="text-ice mx-auto" />
-                <p className="title-4 text-white">No hedged positions opened in this session</p>
+                <p className="title-4 text-white">No on-chain perp positions for this wallet</p>
                 <p className="caption-2 text-white/55">
-                  Configure your perp leverage and attach a live $PREDICT pm-AMM hedge on the right.
+                  {atomicAvailable
+                    ? "Use Atomic Perp + pm-AMM Hedge on the right to open a real collateralized perp and buy its $PREDICT outcome hedge in 1 Solana transaction."
+                    : "Switch cluster to Devnet to open atomic on-chain perps on PARALLAX Vault, or use Hedge Only on Mainnet."}
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
-                {positions.map((pos) => (
-                  <div
-                    key={pos.id}
-                    className="p-4 rounded-xl bg-[#1F1F1F] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="title-4 font-mono text-white">{pos.perpSymbol}</span>
-                        <span
-                          className={`caption-5 font-mono px-2 py-0.5 rounded uppercase ${
-                            pos.perpSide === "long"
-                              ? "bg-long/15 text-long"
-                              : "bg-short/15 text-short"
-                          }`}
+                {perpPositions.map((pos) => {
+                  const mark = phoenixMarkets[pos.symbol]?.mid ?? pos.entryPrice;
+                  const dec = pos.entryPrice < 10 ? 4 : 2;
+                  const uPnl =
+                    pos.status === "open"
+                      ? ((pos.isLong ? mark - pos.entryPrice : pos.entryPrice - mark) /
+                          Math.max(pos.entryPrice, 1e-9)) *
+                        pos.notionalUsdc
+                      : pos.realizedPnlUsdc;
+                  const hedgeLabel =
+                    marketNameByPda.get(pos.hedgeMarket) ??
+                    `${pos.hedgeMarket.slice(0, 6)}…${pos.hedgeMarket.slice(-4)}`;
+                  const isBusy = busyPosPda === pos.pda;
+                  return (
+                    <div
+                      key={pos.pda}
+                      className="p-4 rounded-xl bg-[#1F1F1F] border border-white/[0.08] space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="title-4 font-mono text-white">
+                            #{pos.positionId} {pos.symbol}
+                          </span>
+                          <span
+                            className={`caption-5 font-mono px-2 py-0.5 rounded uppercase ${
+                              pos.isLong ? "bg-long/15 text-long" : "bg-short/15 text-short"
+                            }`}
+                          >
+                            {pos.isLong ? "LONG" : "SHORT"} {pos.leverage}×
+                          </span>
+                          <span className="caption-5 font-mono text-ice bg-ice/10 px-2 py-0.5 rounded uppercase">
+                            HEDGE {pos.hedgeIsYes ? "YES" : "NO"} · ${pos.hedgeStakeUsdc.toFixed(0)}
+                          </span>
+                          {pos.status !== "open" && (
+                            <span className="caption-5 font-mono text-white/55 bg-white/[0.06] px-2 py-0.5 rounded uppercase">
+                              {pos.status}
+                            </span>
+                          )}
+                        </div>
+                        <a
+                          href={getExplorerUrl("address", pos.pda, cluster)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="caption-4 font-mono text-ice hover:text-white inline-flex items-center gap-1"
                         >
-                          {pos.perpSide} {pos.leverage}×
-                        </span>
-                        <span className="caption-5 font-mono text-ice bg-ice/10 px-2 py-0.5 rounded uppercase">
-                          HEDGED {pos.hedgeSide}
-                        </span>
+                          <span>Position PDA</span>
+                          <ArrowSquareOut size={13} />
+                        </a>
                       </div>
-                      <p className="caption-2 text-white/60 truncate max-w-md">{pos.marketName}</p>
-                      <p className="caption-5 font-mono text-white/45">
-                        Entry ${pos.entryPrice.toFixed(2)} · Hedge ${pos.hedgeUsdc.toFixed(2)} →{" "}
-                        {pos.outcomeTokens.toFixed(2)} {pos.hedgeSide.toUpperCase()}
-                      </p>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono caption-4">
+                        <div>
+                          <span className="text-white/40 block">MARGIN / NOTIONAL</span>
+                          <span className="text-white">
+                            ${pos.marginUsdc.toFixed(2)} / ${pos.notionalUsdc.toFixed(0)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-white/40 block">ENTRY / MARK</span>
+                          <span className="text-white">
+                            ${pos.entryPrice.toFixed(dec)} / ${(pos.status === "open" ? mark : pos.exitPrice).toFixed(dec)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-white/40 block">ON-CHAIN LIQ</span>
+                          <span className="text-short">${pos.liquidationPrice.toFixed(dec)}</span>
+                        </div>
+                        <div>
+                          <span className="text-white/40 block">
+                            {pos.status === "open" ? "LIVE UPNL" : "REALIZED PNL"}
+                          </span>
+                          <span className={uPnl >= 0 ? "text-long" : "text-short"}>
+                            {uPnl >= 0 ? "+" : "-"}${Math.abs(uPnl).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                        <span className="caption-5 text-white/50 truncate max-w-sm">
+                          Linked pool: {hedgeLabel}
+                        </span>
+                        {pos.status === "open" && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleDefendMargin(pos)}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#272727] hover:bg-[#313131] border border-ice/30 text-ice caption-4 font-mono disabled:opacity-60 focus-ring"
+                            >
+                              {isBusy ? "Signing…" : "+$25 Defend Margin"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleClosePerp(pos)}
+                              className="px-2.5 py-1.5 rounded-lg bg-white text-black hover:bg-ice caption-4 font-mono disabled:opacity-60 focus-ring"
+                            >
+                              {isBusy ? "Settling…" : "Close Perp"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    {pos.txSignature && (
-                      <a
-                        href={getExplorerUrl("tx", pos.txSignature, cluster)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="caption-4 font-mono text-ice hover:text-white inline-flex items-center gap-1 shrink-0"
-                      >
-                        <span>Explorer</span>
-                        <ArrowSquareOut size={14} />
-                      </a>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -704,6 +889,29 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                 </span>
               )}
             </div>
+
+            {atomicAvailable && (
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#1F1F1F] border border-ice/25 font-mono caption-4">
+                <button
+                  type="button"
+                  onClick={() => setExecMode("atomic")}
+                  className={`py-2 px-2.5 rounded-lg ease-parallax-hover focus-ring ${
+                    execMode === "atomic" ? "bg-ice text-black font-semibold" : "text-white/65 hover:text-white"
+                  }`}
+                >
+                  Atomic Perp + Hedge (1 tx)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExecMode("hedge-only")}
+                  className={`py-2 px-2.5 rounded-lg ease-parallax-hover focus-ring ${
+                    execMode === "hedge-only" ? "bg-white text-black font-semibold" : "text-white/65 hover:text-white"
+                  }`}
+                >
+                  pm-AMM Hedge Only
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#1F1F1F] border border-white/[0.06]">
               <button
@@ -821,6 +1029,34 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                 ))}
               </select>
 
+              {onCreateMatchingPool && priceReady && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const strike = hedgePlan.liquidationPrice;
+                    const strikeStr =
+                      strike >= 1000
+                        ? `$${Math.round(strike).toLocaleString()}`
+                        : strike < 10
+                          ? `$${strike.toFixed(4)}`
+                          : `$${strike.toFixed(2)}`;
+                    const dirWord = perpSide === "long" ? "drop below" : "rise above";
+                    onCreateMatchingPool({
+                      name: `Will ${asset.phoenixSymbol} ${dirWord} ${strikeStr} before expiry?`,
+                      initialYesPct: Math.min(45, Math.max(15, Math.round(100 / Math.max(leverage, 2) * 3))),
+                      durationSecs: 86400,
+                      depositUsdc: 50,
+                    });
+                  }}
+                  className="w-full py-1.5 px-3 rounded-lg bg-[#1F1F1F] border border-dashed border-ice/35 hover:border-ice text-ice caption-4 font-mono text-left flex items-center justify-between ease-parallax-hover focus-ring"
+                >
+                  <span>
+                    + Create strike pool at Liq {fmtPrice(hedgePlan.liquidationPrice)}
+                  </span>
+                  <span className="text-white/50">05 Create →</span>
+                </button>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <span className="caption-4 text-white/65 block">Buy Outcome Hedge</span>
@@ -875,6 +1111,14 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
             </div>
 
             <div className="p-4 rounded-xl bg-[#1F1F1F] border border-white/[0.08] space-y-2 caption-2 font-mono">
+              {effectiveMode === "atomic" && (
+                <div className="flex justify-between pb-2 mb-1 border-b border-white/[0.08]">
+                  <span className="text-ice">Total Atomic Debit (1 tx)</span>
+                  <span className="text-white">
+                    ${(marginUsdc + (customHedgeUsdc ?? hedgePlan.recommendedHedgeUsdc)).toFixed(2)} {usdcLabel}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-white/55">Expected Output</span>
                 <span className="text-white">
@@ -909,7 +1153,9 @@ export function TradeTerminal({ initialMarketPda }: TradeTerminalProps) {
                   {executing
                     ? "Signing & confirming on Solana..."
                     : shortAddress
-                      ? `Execute live pm-AMM hedge (${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"})`
+                      ? effectiveMode === "atomic"
+                        ? "Execute atomic Perp + pm-AMM hedge (1 tx)"
+                        : `Execute live pm-AMM hedge (${cluster === "mainnet-beta" ? "Mainnet" : "Devnet"})`
                       : "Connect Instant Burner & execute"}
                 </span>
               </button>

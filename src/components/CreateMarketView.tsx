@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   PlusCircle,
   CheckCircle,
@@ -26,7 +26,14 @@ const DURATION_PRESETS = [
 
 type CreatorMode = "binary" | "group";
 
-export function CreateMarketView() {
+export interface CreateMarketPreset {
+  name: string;
+  initialYesPct: number;
+  durationSecs: number;
+  depositUsdc: number;
+}
+
+export function CreateMarketView({ initialPreset }: { initialPreset?: CreateMarketPreset | null }) {
   const {
     cluster,
     usdcLabel,
@@ -40,17 +47,28 @@ export function CreateMarketView() {
   } = useWallet();
 
   const [mode, setMode] = useState<CreatorMode>("binary");
-  const [name, setName] = useState("Will SOL stay above $210 through FOMC?");
+  const [name, setName] = useState(
+    initialPreset?.name ?? "Will SOL drop below $52.00 before expiry?"
+  );
   const [groupName, setGroupName] = useState("Where will SOL close Friday?");
   const [legNames, setLegNames] = useState<string[]>([
-    "Below $180",
-    "$180 to $210",
-    "Above $210",
+    "Below $50",
+    "$50 to $65",
+    "Above $65",
   ]);
-  const [durationSecs, setDurationSecs] = useState(7 * 86400);
-  const [initialYesPct, setInitialYesPct] = useState(55);
-  const [depositUsdc, setDepositUsdc] = useState(100);
+  const [durationSecs, setDurationSecs] = useState(initialPreset?.durationSecs ?? 86400);
+  const [initialYesPct, setInitialYesPct] = useState(initialPreset?.initialYesPct ?? 35);
+  const [depositUsdc, setDepositUsdc] = useState(initialPreset?.depositUsdc ?? 50);
   const [budgetPerLeg, setBudgetPerLeg] = useState(30);
+
+  useEffect(() => {
+    if (!initialPreset) return;
+    setMode("binary");
+    setName(initialPreset.name);
+    setInitialYesPct(initialPreset.initialYesPct);
+    setDurationSecs(initialPreset.durationSecs);
+    setDepositUsdc(initialPreset.depositUsdc);
+  }, [initialPreset]);
 
   const [creating, setCreating] = useState(false);
   const [progressLabel, setProgressLabel] = useState<string | null>(null);

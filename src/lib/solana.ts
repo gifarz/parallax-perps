@@ -1,14 +1,15 @@
-import { Connection, LAMPORTS_PER_SOL, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { Connection, LAMPORTS_PER_SOL, PublicKey, Transaction, TransactionInstruction, VersionedTransaction } from "@solana/web3.js";
 import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { pmAmmPrice, pmAmmPoolValue, pmAmmReserves, calibrateLZero, quotePmAmmSwap, SwapDirection } from "./pmAmmMath";
+import { pmAmmPrice, pmAmmPoolValue, quotePmAmmSwap, type SwapDirection } from "./pmAmmMath.ts";
 
 // Official $PREDICT pm-AMM Program (Identical binary on Devnet & Mainnet-beta!)
 export const PM_AMM_PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
 export const DEVNET_USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
 export const MAINNET_USDC_MINT = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 export const PROTOCOL_DAO = new PublicKey("4qXyczAr5DuBVaHUwmZT5Xt6hgQ6RwqBYcFGtrv8QEph");
+export const SPL_MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 export const DEVNET_FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 
 export type SolanaCluster = "devnet" | "mainnet-beta";
@@ -148,84 +149,10 @@ function inferCategory(name: string): LivePmAmmMarket["category"] {
   return "Protocol";
 }
 
-export function getFallbackCatalystMarkets(): LivePmAmmMarket[] {
-  const now = Math.floor(Date.now() / 1000);
-  const specs: Array<{
-    id: string;
-    name: string;
-    yesPrice: number;
-    depositUsdc: number;
-    daysLeft: number;
-    category: LivePmAmmMarket["category"];
-  }> = [
-    {
-      id: "401",
-      name: "Will SOL close above $220 before Friday expiry?",
-      yesPrice: 0.62,
-      depositUsdc: 4850,
-      daysLeft: 3.4,
-      category: "Solana",
-    },
-    {
-      id: "402",
-      name: "Will FOMC cut rates by 25 bps at next meeting?",
-      yesPrice: 0.38,
-      depositUsdc: 8420,
-      daysLeft: 6.2,
-      category: "Macro",
-    },
-    {
-      id: "403",
-      name: "Will BTC break $115,000 within 7 days?",
-      yesPrice: 0.54,
-      depositUsdc: 12350,
-      daysLeft: 5.8,
-      category: "Crypto",
-    },
-    {
-      id: "404",
-      name: "Will Solana DEX daily volume exceed $8B this week?",
-      yesPrice: 0.71,
-      depositUsdc: 3190,
-      daysLeft: 4.1,
-      category: "Solana",
-    },
-  ];
-
-  return specs.map((s) => {
-    const durationSecs = Math.round(s.daysLeft * 86400);
-    const lZero = calibrateLZero(s.depositUsdc, s.yesPrice, durationSecs);
-    const lEff = lZero * Math.sqrt(durationSecs);
-    const { x, y } = pmAmmReserves(s.yesPrice, lEff);
-    return {
-      id: s.id,
-      pda: `SimulatedPool${s.id}GV1FMGHRYBjQLaghE5fnGuYCu`,
-      name: s.name,
-      authority: PROTOCOL_DAO.toBase58(),
-      yesMint: DEVNET_USDC_MINT.toBase58(),
-      noMint: DEVNET_USDC_MINT.toBase58(),
-      yesPrice: s.yesPrice,
-      noPrice: 1 - s.yesPrice,
-      reserveYes: x,
-      reserveNo: y,
-      lZero,
-      lEff,
-      poolValueUsdc: pmAmmPoolValue(s.yesPrice, lEff),
-      endTs: now + durationSecs,
-      lastAccrualTs: now,
-      resolved: false,
-      outcome: null,
-      totalLpShares: s.depositUsdc,
-      isOnChain: false,
-      category: s.category,
-    };
-  });
-}
-
 export async function fetchLivePmAmmMarkets(
   connection: Connection,
   cluster: SolanaCluster
-): Promise<{ markets: LivePmAmmMarket[]; onChainCount: number; latencyMs: number }> {
+): Promise<{ markets: LivePmAmmMarket[]; onChainCount: number; latencyMs: number; error: string | null }> {
   const start = performance.now();
   try {
     const usdcMint = getUsdcMint(cluster);
@@ -318,17 +245,14 @@ export async function fetchLivePmAmmMarkets(
       return b.poolValueUsdc - a.poolValueUsdc;
     });
 
-    if (parsed.length === 0) {
-      return { markets: getFallbackCatalystMarkets(), onChainCount: 0, latencyMs };
-    }
-
-    return { markets: parsed, onChainCount: parsed.length, latencyMs };
+    return { markets: parsed, onChainCount: parsed.length, latencyMs, error: null };
   } catch (err) {
-    console.warn("pm-AMM fetch fallback:", err);
+    console.warn("pm-AMM market fetch failed:", err);
     return {
-      markets: getFallbackCatalystMarkets(),
+      markets: [],
       onChainCount: 0,
       latencyMs: Math.round(performance.now() - start),
+      error: err instanceof Error ? err.message : String(err),
     };
   }
 }
@@ -339,12 +263,37 @@ export interface WalletSigner {
   signAllTransactions<T extends Transaction | VersionedTransaction>(txs: T[]): Promise<T[]>;
 }
 
+function attachParallaxMemoIfUnsigned<T extends Transaction | VersionedTransaction>(tx: T, tag: string): T {
+  if (tx instanceof Transaction) {
+    const hasExistingSig = tx.signatures.some((s) => s.signature !== null);
+    const alreadyTagged = tx.instructions.some((ix) => ix.programId.equals(SPL_MEMO_PROGRAM_ID));
+    if (!hasExistingSig && !alreadyTagged) {
+      tx.add(
+        new TransactionInstruction({
+          programId: SPL_MEMO_PROGRAM_ID,
+          keys: [],
+          data: Buffer.from(tag, "utf8"),
+        })
+      );
+    }
+  }
+  return tx;
+}
+
 export function createPmAmmClient(
   connection: Connection,
   wallet: WalletSigner,
-  cluster: SolanaCluster
+  cluster: SolanaCluster,
+  memoTag = "parallax:v1:pm_amm"
 ): PmAmmClient {
-  const provider = new AnchorProvider(connection, wallet as never, {
+  const taggedWallet: WalletSigner = {
+    publicKey: wallet.publicKey,
+    signTransaction: async <T extends Transaction | VersionedTransaction>(tx: T): Promise<T> =>
+      wallet.signTransaction(attachParallaxMemoIfUnsigned(tx, memoTag)),
+    signAllTransactions: async <T extends Transaction | VersionedTransaction>(txs: T[]): Promise<T[]> =>
+      wallet.signAllTransactions(txs.map((t) => attachParallaxMemoIfUnsigned(t, memoTag))),
+  };
+  const provider = new AnchorProvider(connection, taggedWallet as never, {
     commitment: "confirmed",
     preflightCommitment: "confirmed",
   });

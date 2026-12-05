@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Wallet,
   ArrowsClockwise,
@@ -16,6 +16,31 @@ import {
   executeOnChainResolveMarket,
   getExplorerUrl,
 } from "../lib/solana";
+import { fetchPhoenixMarkets, LivePhoenixMarket } from "../lib/phoenix";
+
+function verifyThresholdAgainstPhoenix(
+  marketName: string,
+  phoenix: Record<string, LivePhoenixMarket>
+): { symbol: string; spot: number; strike: number; suggested: "yes" | "no"; slot: number | null } | null {
+  const m = marketName.match(
+    /\b(SOL|BTC|ETH|JUP)\b.*?\b(below|under|drop below|above|over|exceed|break|rise above|stay above)\b.*?\$([\d,]+(?:\.\d+)?)/i
+  );
+  if (!m) return null;
+  const sym = m[1].toUpperCase();
+  const dir = m[2].toLowerCase();
+  const strike = Number(m[3].replace(/,/g, ""));
+  const feed = phoenix[`${sym}-PERP`];
+  if (!feed || feed.mid === null || !Number.isFinite(strike) || strike <= 0) return null;
+  const isBelow = dir.includes("below") || dir.includes("under");
+  const hit = isBelow ? feed.mid < strike : feed.mid > strike;
+  return {
+    symbol: sym,
+    spot: feed.mid,
+    strike,
+    suggested: hit ? "yes" : "no",
+    slot: feed.slot,
+  };
+}
 
 export function PortfolioView() {
   const {
@@ -38,6 +63,11 @@ export function PortfolioView() {
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [txNotice, setTxNotice] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
+  const [phoenix, setPhoenix] = useState<Record<string, LivePhoenixMarket>>({});
+
+  useEffect(() => {
+    fetchPhoenixMarkets().then(setPhoenix).catch(() => {});
+  }, []);
 
   const createdByMe = useMemo(() => {
     if (!publicKey) return [];
@@ -327,6 +357,7 @@ export function PortfolioView() {
               <div className="space-y-3">
                 {createdByMe.map((m) => {
                   const expired = m.endTs <= Math.floor(Date.now() / 1000);
+                  const oracleCheck = !m.resolved ? verifyThresholdAgainstPhoenix(m.name, phoenix) : null;
                   return (
                     <div
                       key={m.pda}
@@ -341,6 +372,15 @@ export function PortfolioView() {
                               ? "Expired — Ready to Resolve"
                               : `Active until ${new Date(m.endTs * 1000).toLocaleString()}`}
                         </p>
+                        {oracleCheck && (
+                          <p className="caption-5 font-mono text-ice">
+                            Phoenix Oracle Proof ({oracleCheck.symbol} Mid ${oracleCheck.spot.toFixed(oracleCheck.spot < 10 ? 4 : 2)} vs Strike ${oracleCheck.strike.toLocaleString()}
+                            {oracleCheck.slot ? ` · Slot ${oracleCheck.slot}` : ""}) → Suggested:{" "}
+                            <span className={oracleCheck.suggested === "yes" ? "text-long" : "text-short"}>
+                              {oracleCheck.suggested.toUpperCase()}
+                            </span>
+                          </p>
+                        )}
                       </div>
 
                       {!m.resolved && (

@@ -267,7 +267,7 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 </div>
                 <p className="heading-5 font-mono text-white">$5,000.00</p>
                 <p className="caption-2 text-white/55">
-                  Margin $500 · Liq $168.40 · Phoenix CLOB ref
+                  Margin $500 · Liq $168.40 · Live Phoenix CLOB feed
                 </p>
               </div>
 
@@ -488,8 +488,8 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
               {
                 icon: Wallet,
                 name: "Solflare & Phoenix",
-                role: "Wallet & CLOB Ref",
-                detail: "Native Solflare Devnet signing paired with Phoenix style perp depth model.",
+                role: "Wallet & Live CLOB",
+                detail: "Native Solflare & Phantom signing paired with live Phoenix Perps orderbook and open interest feeds.",
               },
             ].map((sp) => {
               const Icon = sp.icon;
