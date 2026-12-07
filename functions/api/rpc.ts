@@ -84,14 +84,21 @@ export const onRequest = async (context: {
   let text = await upstreamRes.text();
   let effectiveProvider = provider;
 
-  // Automatic failover if OrbitFlare rejects auth, rate-limits, or doesn't serve archival tx history (-32011)
+  // Automatic failover if OrbitFlare rejects auth, rate-limits, lacks secondary indexes (-32010/-32012),
+  // or doesn't serve archival tx history (-32011)
   if (
     provider === "orbitflare" &&
     (!upstreamRes.ok ||
       text.includes('"invalid API key"') ||
       text.includes("-32402") ||
       text.includes("-32011") ||
-      text.includes("Transaction history is not available"))
+      text.includes("-32012") ||
+      text.includes("-32010") ||
+      text.includes("-32005") ||
+      text.includes("-32601") ||
+      text.includes("Transaction history is not available") ||
+      text.includes("scan aborted") ||
+      text.includes("excluded from account secondary indexes"))
   ) {
     const fallbackUrl = resolveUpstream(cluster, env.HELIUS_API_KEY ? "helius" : "public", env);
     upstreamRes = await fetch(fallbackUrl, {
