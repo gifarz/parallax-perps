@@ -435,8 +435,14 @@ export function formatSolanaError(err: unknown, usdcLabel: string): string {
 export async function requestDevnetFaucet(
   pubkey: string
 ): Promise<{ ok: boolean; message: string; tx?: string }> {
+  const isBrowser = typeof window !== "undefined";
+  const isLocalhost =
+    isBrowser &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  const endpoint = isBrowser && !isLocalhost ? `${window.location.origin}/api/faucet` : DEVNET_FAUCET_URL;
+
   try {
-    const res = await fetch(DEVNET_FAUCET_URL, {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ wallet: pubkey }),
@@ -453,10 +459,10 @@ export async function requestDevnetFaucet(
       message: "1,000 mUSDC and Devnet SOL sent to wallet.",
       tx: data.signature || data.tx,
     };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : "Unable to reach Devnet faucet.",
+      message: "Upstream $PREDICT Devnet faucet is temporarily unreachable. Please retry shortly.",
     };
   }
 }
